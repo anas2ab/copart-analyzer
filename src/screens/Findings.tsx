@@ -96,7 +96,7 @@ export function Findings({ form, set, photos, review, go }: FormProps & { photos
       </section>
 
       <Frame form={form} set={set} />
-      <button type="button" className="main" onClick={() => go("result")}>
+      <button type="button" className={pending > 0 ? "" : "main"} onClick={() => go("result")}>
         Next: see the result
       </button>
     </>
@@ -147,84 +147,91 @@ function Card(props: {
   const readable = costs.every((cost) => typeof cost === "number");
   return (
     <article className="finding" ref={card} tabIndex={-1} aria-label={name}>
-      {photo && <img src={photo.url} alt={`Photo ${index + 1}`} />}
-      <h2>{name}</h2>
-      <p>
-        {areaNames[finding.area]}. {source}
-      </p>
-      <p>Suggested repair: {finding.repairCode ? repairCosts.value[finding.repairCode].name.toLowerCase() : "none, needs a quote"}.</p>
-      <p className={readable ? "" : "error"}>
-        {readable
-          ? `Low ${wholeDollars(costs[0]!)}, likely ${wholeDollars(costs[1]!)}, high ${wholeDollars(costs[2]!)}, tax included.`
-          : "Add a low, likely and high cost before this can be counted."}
-        {readable && <small>{statusNames[usesStartingCosts(finding) ? repairCosts.status : "entered"]}</small>}
-      </p>
-
-      {editing && (
-        <div className="edit">
-          <TextInput
-            id={`${finding.id}-what`}
-            label="What is wrong"
-            value={finding.whatIsVisible}
-            onChange={(whatIsVisible) => change({ whatIsVisible })}
-          />
-          <Select<Area>
-            id={`${finding.id}-area`}
-            label="Where"
-            value={finding.area}
-            onChange={(area) => change({ area })}
-            options={Object.entries(areaNames) as [Area, string][]}
-          />
-          <Select<RepairCode | "">
-            id={`${finding.id}-repair`}
-            label="Repair"
-            value={finding.repairCode ?? ""}
-            onChange={(code) => change({ repairCode: code || null, ...startingCosts(code || null) })}
-            options={repairOptions}
-            hint="Choosing a repair fills in placeholder costs."
-          />
-          <div className="columns three">
-            {levels.map((level) => (
-              <TextInput
-                key={level}
-                id={`${finding.id}-${level}`}
-                label={`${levelNames[level]} ($)`}
-                inputMode="decimal"
-                value={finding[level]}
-                error={parseNumber(finding[level]) === undefined && numberError()}
-                onChange={(value) => change({ [level]: value })}
-              />
-            ))}
-          </div>
-        </div>
+      {photo && (
+        <a className="finding-photo" href={photo.url} target="_blank">
+          <img src={photo.url} alt={`Photo ${index + 1}`} />
+          Open full size in a new tab
+        </a>
       )}
+      <div className="finding-body">
+        <h2>{name}</h2>
+        <p>
+          {areaNames[finding.area]}. {source}
+        </p>
+        <p>Suggested repair: {finding.repairCode ? repairCosts.value[finding.repairCode].name.toLowerCase() : "none, needs a quote"}.</p>
+        <p className={readable ? "finding-cost" : "finding-cost error"}>
+          {readable
+            ? `Low ${wholeDollars(costs[0]!)}, likely ${wholeDollars(costs[1]!)}, high ${wholeDollars(costs[2]!)}, tax included.`
+            : "Add a low, likely and high cost before this can be counted."}
+          {readable && <small>{statusNames[usesStartingCosts(finding) ? repairCosts.status : "entered"]}</small>}
+        </p>
 
-      <div className="actions row">
-        {editing ? (
-          <button type="button" className="main" onClick={() => decide("accepted")}>
-            Save and keep
-          </button>
-        ) : (
-          <>
-            {finding.userStatus === "accepted" ? (
-              <p className="kept">Kept</p>
-            ) : (
-              <button type="button" className="main" aria-label={`Keep: ${name}`} onClick={() => decide("accepted")}>
-                Keep
-              </button>
-            )}
-            <button type="button" aria-label={`Edit: ${name}`} onClick={() => setEditing(true)}>
-              Edit
-            </button>
-          </>
+        {editing && (
+          <div className="edit">
+            <TextInput
+              id={`${finding.id}-what`}
+              label="What is wrong"
+              value={finding.whatIsVisible}
+              onChange={(whatIsVisible) => change({ whatIsVisible })}
+            />
+            <Select<Area>
+              id={`${finding.id}-area`}
+              label="Where"
+              value={finding.area}
+              onChange={(area) => change({ area })}
+              options={Object.entries(areaNames) as [Area, string][]}
+            />
+            <Select<RepairCode | "">
+              id={`${finding.id}-repair`}
+              label="Repair"
+              value={finding.repairCode ?? ""}
+              onChange={(code) => change({ repairCode: code || null, ...startingCosts(code || null) })}
+              options={repairOptions}
+              hint="Choosing a repair fills in placeholder costs."
+            />
+            <div className="columns three">
+              {levels.map((level) => (
+                <TextInput
+                  key={level}
+                  id={`${finding.id}-${level}`}
+                  label={`${levelNames[level]} ($)`}
+                  inputMode="decimal"
+                  value={finding[level]}
+                  error={parseNumber(finding[level]) === undefined && numberError()}
+                  onChange={(value) => change({ [level]: value })}
+                />
+              ))}
+            </div>
+          </div>
         )}
-        <button
-          type="button"
-          aria-label={`Remove: ${name}`}
-          onClick={() => (finding.source === "you" ? discard() : decide("removed"))}
-        >
-          Remove
-        </button>
+
+        <div className="actions row">
+          {editing ? (
+            <button type="button" className="main" onClick={() => decide("accepted")}>
+              Save and keep
+            </button>
+          ) : (
+            <>
+              {finding.userStatus === "accepted" ? (
+                <p className="kept">Kept</p>
+              ) : (
+                <button type="button" className="main" aria-label={`Keep: ${name}`} onClick={() => decide("accepted")}>
+                  Keep
+                </button>
+              )}
+              <button type="button" aria-label={`Edit: ${name}`} onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label={`Remove: ${name}`}
+            onClick={() => (finding.source === "you" ? discard() : decide("removed"))}
+          >
+            Remove
+          </button>
+        </div>
       </div>
     </article>
   );

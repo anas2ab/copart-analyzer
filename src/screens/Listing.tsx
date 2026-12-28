@@ -19,6 +19,7 @@ const wanted = [
 export function Listing({ form, set, go }: FormProps & { go: Go }) {
   const [text, setText] = useState("");
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const filled = Boolean(form.year || form.make || form.model);
 
   function read() {
     if (!text.trim()) return setMessage({ error: true, text: "Paste the listing text first." });
@@ -54,7 +55,7 @@ export function Listing({ form, set, go }: FormProps & { go: Go }) {
           {message?.text ?? "You can also skip this and fill in the fields yourself."}
         </p>
       </div>
-      <button type="button" className="main" onClick={read}>
+      <button type="button" className={filled ? "" : "main"} onClick={read}>
         Read listing
       </button>
 
@@ -129,7 +130,7 @@ export function Listing({ form, set, go }: FormProps & { go: Go }) {
           Reports of frame damage, ABS, airbag or engine light problems are picked up from here.
         </p>
       </div>
-      <button type="button" className="main" onClick={() => go("photos")}>
+      <button type="button" className={filled ? "main" : ""} onClick={() => go("photos")}>
         Next: photos
       </button>
     </>

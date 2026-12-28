@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Assessment } from "./calc";
 import { fieldLabels, type Form, isPercent, MAX_DOLLARS, type NumberField, parseField } from "./form";
 
-export type Screen = "listing" | "photos" | "findings" | "result";
+export type Screen = "listing" | "photos" | "findings" | "result" | "about";
 export type Go = (screen: Screen, field?: string) => void;
 export type SetForm = (change: Partial<Form> | ((form: Form) => Form)) => void;
 export type FormProps = { form: Form; set: SetForm };

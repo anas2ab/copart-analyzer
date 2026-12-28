@@ -2,20 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import { emptyForm, type Form } from "./form";
 import type { Photo } from "./photos";
 import { type Review, reviewPhotos, toFindings } from "./review";
+import { About } from "./screens/About";
 import { Findings } from "./screens/Findings";
 import { Listing } from "./screens/Listing";
 import { Photos } from "./screens/Photos";
 import { Result } from "./screens/Result";
 import type { Go, Screen, SetForm } from "./ui";
 
-const screens: [Screen, string][] = [
+const steps: [Screen, string][] = [
   ["listing", "Listing"],
   ["photos", "Photos"],
   ["findings", "Findings"],
   ["result", "Result"],
 ];
-const screenFromAddress = (): Screen =>
-  screens.find(([name]) => `#${name}` === globalThis.location?.hash)?.[0] ?? "listing";
+const screenFromAddress = (): Screen => {
+  const address = globalThis.location?.hash;
+  return address === "#about" ? "about" : (steps.find(([name]) => `#${name}` === address)?.[0] ?? "listing");
+};
 
 export function App(props: { form?: Form; screen?: Screen; review?: Review }) {
   const [form, setForm] = useState(props.form ?? emptyForm);
@@ -75,7 +78,7 @@ export function App(props: { form?: Form; screen?: Screen; review?: Review }) {
         <p>Auction bid checker for Ontario</p>
         <nav aria-label="Steps">
           <ol>
-            {screens.map(([name, label], index) => (
+            {steps.map(([name, label], index) => (
               <li key={name}>
                 <button type="button" aria-current={place.screen === name ? "step" : undefined} onClick={() => go(name)}>
                   <span>{index + 1}</span> {label}
@@ -100,9 +103,11 @@ export function App(props: { form?: Form; screen?: Screen; review?: Review }) {
         )}
         {place.screen === "findings" && <Findings form={form} set={set} photos={photos} review={review} go={go} />}
         {place.screen === "result" && <Result form={form} set={set} review={review} go={go} />}
+        {place.screen === "about" && <About />}
       </main>
       <footer>
         <p>Free to use, with no accounts or ads. Not affiliated with Copart.</p>
+        <a href="#about">About this tool</a>
       </footer>
     </>
   );

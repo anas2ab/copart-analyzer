@@ -54,18 +54,20 @@ Sentence case. Money uses tabular figures and lines up on the right. Text blocks
 
 ## Controls
 
-- **Main button:** `--action` fill. One per screen or finding.
+- **Main button:** `--action` fill. One per screen or finding. While findings are undecided, "Next" is an other button.
 - **Other buttons:** white with a 2px `--action` border.
 - **Fields:** label above, 2px `--field-border`, hint below. Never use a placeholder as a label.
 - **Cost groups:** the whole row is the tap target, with a chevron on the right.
 - All controls are at least 48px tall with at least 8px between them.
 - **Focus:** a 3px `--action` outline, 2px away from the control.
-- **Icons:** drawn as SVG with rounded 2px strokes. No emoji.
+- **Icons:** drawn as SVG with rounded strokes: 2px for the chevron, 3.5px for the verdict and caution symbols. No emoji.
+- **Pressed:** `--surface` behind outlined buttons, `--action-press` behind main buttons. Nothing moves.
 
 ## Findings
 
 Show the photo first, then what is visible, the photo number, the confidence in words ("High confidence")
 and the suggested repair. Then Keep, Edit and Remove. Confidence is never shown by colour alone.
+From 600px the photo is 280px wide beside the text. Every photo opens full size in a new tab.
 
 ## States
 

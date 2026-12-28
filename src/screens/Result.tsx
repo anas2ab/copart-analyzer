@@ -360,6 +360,8 @@ function Numbers({ form, set, inputs }: FormProps & { inputs: Inputs }) {
   );
 }
 
+const sentenceCase = (text: string) => text.slice(0, 1) + text.slice(1).toLowerCase();
+
 function Recalls({ form }: { form: Form }) {
   const { make, model, year } = form;
   const [state, setState] = useState<{ status: "loading" } | { status: "error" } | RecallResult>({ status: "loading" });
@@ -399,7 +401,7 @@ function Recalls({ form }: { form: Form }) {
                 Ask a dealer, using the full VIN.
               </p>
               {state.recalls.map((recall) => (
-                <Group key={recall.number} title={recall.system} detail={`Recall ${recall.number}, ${recall.date}`}>
+                <Group key={recall.number} title={sentenceCase(recall.system)} detail={`Recall ${recall.number}, ${recall.date}`}>
                   <p>{recall.text}</p>
                 </Group>
               ))}

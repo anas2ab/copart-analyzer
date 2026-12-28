@@ -205,8 +205,13 @@ describe("typed numbers", () => {
   });
 });
 
-test.each(["listing", "photos", "findings", "result"] as const)("the %s screen opens with nothing filled in", (screen) => {
+test.each(["listing", "photos", "findings", "result", "about"] as const)("the %s screen opens with nothing filled in", (screen) => {
   const page = text(emptyForm, screen);
   expect(page).toContain("Not affiliated with Copart");
   for (const leak of ["NaN", "undefined", "null", "Bid up to"]) expect(page).not.toContain(leak);
+});
+
+it("credits unslop on the About page", () => {
+  const page = text(emptyForm, "about");
+  for (const part of ["unslop", "Damir Sokolovsky", "@heydamir", "CC BY 4.0"]) expect(page).toContain(part);
 });

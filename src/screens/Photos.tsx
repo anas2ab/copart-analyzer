@@ -65,6 +65,7 @@ export function Photos(props: {
         <input
           id="photo-files"
           type="file"
+          className={photos.length > 0 ? "has-photos" : ""}
           accept="image/*"
           multiple
           disabled={loading || adding || photos.length >= limit}
@@ -167,7 +168,7 @@ export function Photos(props: {
           disabled={loading}
           onClick={() => go("findings")}
         >
-          {review.status === "done" ? "Next: check the findings" : "Go on without a photo review"}
+          {review.status === "done" ? "Next: check the findings" : "Skip photo review"}
         </button>
       </div>
     </>
