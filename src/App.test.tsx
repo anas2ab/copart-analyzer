@@ -77,6 +77,12 @@ describe("Tacoma, lot 79185526", () => {
     for (const leak of maximums) expect(page).not.toContain(leak);
   });
 
+  it.each(["2999-01-01", "122820-02-06", ""])("does not trust a frame check dated %j", (frameCheckedOn) => {
+    const page = text({ ...tacoma, frameCheckedOn });
+    expect(page).toContain("Who checked the frame, and when");
+    for (const leak of maximums) expect(page).not.toContain(leak);
+  });
+
   it("warns about frame rust, Run and Drive and the Unfit mark", () => {
     const list = warnings(tacoma, false).join(" ");
     expect(list).toMatch(/known for frame rust/);

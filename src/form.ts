@@ -139,6 +139,9 @@ export function applyListing(form: Form, parsed: ParsedListing): Form {
   return syncNotes({ ...form, ...cleared, ...parsed });
 }
 
+/** False for a blank, unreadable or future date. */
+export const hasHappened = (date: string) => new Date(date) <= new Date();
+
 export function toInputs(form: Form): Inputs {
   const number = (field: NumberField) => parseField(field, form[field]) ?? null;
   const cents = (field: NumberField) => toCents(number(field));
@@ -155,7 +158,7 @@ export function toInputs(form: Form): Inputs {
   const otherNeeds: Need[] = (Object.keys(fieldLabels) as NumberField[])
     .filter((field) => parseField(field, form[field]) === undefined)
     .map((field) => ({ label: `${fieldLabels[field]} (not a valid number)`, field }));
-  if (form.frame === "CHECKED_OK" && !(form.frameCheckedBy.trim() && form.frameCheckedOn)) {
+  if (form.frame === "CHECKED_OK" && !(form.frameCheckedBy.trim() && hasHappened(form.frameCheckedOn))) {
     otherNeeds.push({ label: "Who checked the frame, and when", field: "frameCheckedBy" });
   }
   if (pending > 0) {

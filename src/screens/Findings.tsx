@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FrameStatus, Level } from "../calc";
 import { repairCosts, type RepairCode } from "../config";
 import { type Area, areaNames, type Finding, startingCosts, usesStartingCosts } from "../findings";
-import { acceptedFindings, LISTING_NOTES, parseNumber } from "../form";
+import { acceptedFindings, hasHappened, LISTING_NOTES, parseNumber } from "../form";
 import type { Photo } from "../photos";
 import type { Review } from "../review";
 import { levels, statusNames, wholeDollars } from "../summary";
@@ -279,6 +279,7 @@ function Frame({ form, set }: FormProps) {
             type="date"
             value={form.frameCheckedOn}
             onChange={(frameCheckedOn) => set({ frameCheckedOn })}
+            error={form.frameCheckedOn !== "" && !hasHappened(form.frameCheckedOn) && "Enter today's date or an earlier one."}
           />
         </div>
       )}
