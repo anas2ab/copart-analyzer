@@ -1,0 +1,45 @@
+/* Direction A, Road sign. Rules for using these are in MASTER.md. */
+:root {
+  /* Verdict signs. Use only for verdicts. */
+  --sign-go: #00623a;
+  --sign-go-ink: #ffffff;
+  --sign-check: #ffc629;
+  --sign-check-ink: #14201a;
+  --sign-stop: #a81e2b;
+  --sign-stop-ink: #ffffff;
+
+  /* Everything else */
+  --page: #ffffff;
+  --surface: #e6ece8;
+  --caution-surface: #fff3cc;
+  --text: #14201a;
+  --text-muted: #4b5a52;
+  --rule: #c5cec9;
+  --field-border: #5a6a61;
+  --action: #00518f;
+  --action-hover: #003e6e;
+  --action-ink: #ffffff;
+  --error: #a81e2b;
+
+  --font: "Overpass Variable", Overpass, system-ui, sans-serif;
+  --text-small: 0.875rem;
+  --text-body: 1.0625rem;
+  --text-group: 1.125rem;
+  --text-title: 1.3125rem;
+  --text-total: 1.625rem;
+  --text-verdict: 1.75rem;
+  --text-bid: 4.75rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-control: 8px;
+  --radius-sign: 16px;
+  --tap: 48px;
+  --quick: 180ms ease-out;
+}

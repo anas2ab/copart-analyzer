@@ -1,0 +1,7 @@
+node_modules
+dist
+.DS_Store
+.dev.vars
+.wrangler
+# Real listings and their photos stay on this machine.
+private/
