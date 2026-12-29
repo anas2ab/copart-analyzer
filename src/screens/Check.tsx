@@ -672,17 +672,14 @@ function Recalls({ form }: { form: Form }) {
       ) : (
         <>
           {state.status === "found" && state.recalls.length > 0 ? (
-            <>
-              <p>
-                {state.recalls.length} may apply to a {year} {make} {model}. This list does not show whether the work was done.
-                Ask a dealer, using the full VIN.
-              </p>
+            <Group title={`${state.recalls.length} may apply`} detail={`${year} ${make} ${model}`}>
+              <p>This list does not show whether the work was done. Ask a dealer, using the full VIN.</p>
               {state.recalls.map((recall) => (
                 <Group key={recall.number} title={sentenceCase(recall.system)} detail={`Recall ${recall.number}, ${recall.date}`}>
                   <p>{recall.text}</p>
                 </Group>
               ))}
-            </>
+            </Group>
           ) : (
             <p>
               No recall matched "{year} {make} {model}". That does not prove there are none, because names can differ. Search
