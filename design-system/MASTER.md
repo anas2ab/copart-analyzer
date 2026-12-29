@@ -14,15 +14,15 @@ Ordinary car shoppers in Ontario, mostly on a phone. Calm, trustworthy and easy 
 | Verdict | Colour | Symbol | Says |
 |---|---|---|---|
 | Bid up to $X | `--sign-go` | Square with a check mark | The amount at `--text-bid`, then "Estimate. Allows for high repairs." |
-| Check first | `--sign-check` | Diamond with "!" | What is missing, then "No maximum bid until someone does." |
+| Check first | `--sign-check` | Diamond with "!" | What is missing. If only the frame check is, "If a mechanic says the frame is sound: up to $X" |
 | Avoid at this price | `--sign-stop` | Octagon with a bar | Why the price is too high |
 | Avoid | `--sign-stop` | Octagon with a bar | Why the vehicle is ruled out |
 
-- One sign per result screen, directly under the vehicle's name.
+- One sign, directly under the vehicle's name.
 - A 4px band of the sign colour, then a 3px line of the ink colour, inside a 16px radius.
 - The symbol is 40px, top right. No text runs under or beside it closer than 12px.
 - Colour never carries the verdict alone. The words and the symbol always appear.
-- "Check first" and "Avoid" never show a maximum bid, in the sign or anywhere else.
+- "Avoid" never shows a maximum bid. "Check first" shows one only with the sound-frame condition in the same sentence.
 - Sign colours are for verdicts only. They are not used for buttons, tags or decoration.
 
 ## Type
@@ -54,7 +54,7 @@ Sentence case. Money uses tabular figures and lines up on the right. Text blocks
 
 ## Controls
 
-- **Main button:** `--action` fill. One per screen or finding. While findings are undecided, "Next" is an other button.
+- **Main button:** `--action` fill. One per screen.
 - **Other buttons:** white with a 2px `--action` border.
 - **Fields:** label above, 2px `--field-border`, hint below. Never use a placeholder as a label.
 - **Cost groups:** the whole row is the tap target, with a chevron on the right.
@@ -63,21 +63,13 @@ Sentence case. Money uses tabular figures and lines up on the right. Text blocks
 - **Icons:** drawn as SVG with rounded strokes: 2px for the chevron, 3.5px for the verdict and caution symbols. No emoji.
 - **Pressed:** `--surface` behind outlined buttons, `--action-press` behind main buttons. Nothing moves.
 
-## Findings
-
-Show the photo first, then what is visible, the photo number, the confidence in words ("High confidence")
-and the suggested repair. Then Keep, Edit and Remove. Confidence is never shown by colour alone.
-From 600px the photo is 280px wide beside the text. Every photo opens full size in a new tab.
-
 ## States
 
 | State | How it looks |
 |---|---|
 | Empty | One sentence on what to do, then the main button |
-| Loading | A sentence naming the work, with a still outline of the result. Announced to screen readers |
 | Field error | `--error` border and a sentence under the field saying how to fix it |
 | Screen error | What failed, what still works, and a retry button |
-| Limit reached | Says photo review is used up for now, and offers the calculator without photos |
 | Caution note | `--caution-surface` with the diamond symbol. For "Run and Drive", frame rust and similar warnings |
 
 None of these uses a verdict sign.
@@ -85,6 +77,7 @@ None of these uses a verdict sign.
 ## Layout and movement
 
 - Phone: one column, 16px side padding, nothing scrolls sideways at 375px.
+- One screen. The listing and budget come first, then the sign, then costs.
 - From 900px: the sign stays on the left while costs scroll on the right. Content is at most 1080px wide.
 - Space inside a group is smaller than space between groups. Use the `--space-*` steps.
 - Movement is limited to the chevron and colour changes at `--quick`. None under `prefers-reduced-motion`.

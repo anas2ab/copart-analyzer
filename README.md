@@ -10,25 +10,17 @@ npm install
 npm run dev
 ```
 
-The page opens at the address Vite prints. Everything except photo review works without any setup.
+Open the address Vite prints. There is no server, key or account.
 
-## Switch on photo review
+## Use it
 
-1. In the Claude Console, make a separate workspace with a US$20 monthly spend limit, and create an API key in it.
-2. Copy `.dev.vars.example` to `.dev.vars`.
-3. Open `.dev.vars` in an editor and fill in both values. Git ignores this file.
-4. Restart `npm run dev`.
+1. Open a listing in your browser and copy all of its text, or use the bookmark button the page offers on a computer.
+2. Paste the text and enter your budget.
 
-Never put the key in a chat, an issue or a commit.
+Copart's bot protection blocks requests from tools, so pasting a link does not work.
 
-## Limits
-
-Daily, monthly and visitor limits, the model and the reply length are in [worker/limits.ts](worker/limits.ts). To clear the
-local counters while testing:
-
-```
-npx wrangler d1 execute DB --local --command "DELETE FROM reviews"
-```
+Everything else is guessed from the listing and can be changed. The guesses, with their source and status, are in
+[src/config.ts](src/config.ts). The version with photo review is on the `master` branch at commit 70143fa.
 
 ## Checks
 

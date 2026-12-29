@@ -5,12 +5,13 @@ export function About() {
       <p>
         It helps people in Ontario work out what an auction vehicle will really cost: the bid, the fees, the tax, towing and
         repairs. From that it gives the most you should bid. If nobody has
-        checked the frame, it shows costs but no maximum bid.
+        checked the frame, that amount depends on a mechanic saying it is sound.
       </p>
       <p>
-        Fees and repair costs are estimates. Each one is listed with its source and date on the Result screen, under
-        "Sources and dates". Photos cannot replace an inspection in person.
+        Fees and repair costs are estimates. Each one is listed with its source and date with each result, under "Sources
+        and dates". The tool reads the listing's text only, never its photos, so look through those yourself.
       </p>
+      <p>The listing and everything you type stay in your browser.</p>
       <p>It is free, with no accounts, ads or paid links.</p>
       <h2>Credits</h2>
       <p>

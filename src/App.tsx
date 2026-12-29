@@ -1,113 +1,90 @@
 import { useEffect, useRef, useState } from "react";
-import { emptyForm, type Form } from "./form";
-import type { Photo } from "./photos";
-import { type Review, reviewPhotos, toFindings } from "./review";
+import { applyListing, emptyForm, type Form } from "./form";
+import { parseListing } from "./listing";
 import { About } from "./screens/About";
-import { Findings } from "./screens/Findings";
-import { Listing } from "./screens/Listing";
-import { Photos } from "./screens/Photos";
-import { Result } from "./screens/Result";
-import type { Go, Screen, SetForm } from "./ui";
+import { Check } from "./screens/Check";
+import type { Go, SetForm } from "./ui";
 
-const steps: [Screen, string][] = [
-  ["listing", "Listing"],
-  ["photos", "Photos"],
-  ["findings", "Findings"],
-  ["result", "Result"],
-];
-const screenFromAddress = (): Screen => {
-  const address = globalThis.location?.hash;
-  return address === "#about" ? "about" : (steps.find(([name]) => `#${name}` === address)?.[0] ?? "listing");
-};
+const LISTING = "#listing=";
+const isAbout = () => globalThis.location?.hash === "#about";
 
-export function App(props: { form?: Form; screen?: Screen; review?: Review }) {
-  const [form, setForm] = useState(props.form ?? emptyForm);
-  const [photos, setPhotos] = useState<Photo[]>([]);
-  const [inviteCode, setInviteCode] = useState("");
-  const [review, setReview] = useState<Review>(props.review ?? { status: "none" });
-  const [place, setPlace] = useState<{ screen: Screen; field?: string }>({ screen: props.screen ?? screenFromAddress() });
-  const nextField = useRef<string>(undefined);
-  const firstPlace = useRef(place);
+/** The budget is the only thing kept between visits. Storage can be switched off, which is fine. */
+function savedBudget(): string {
+  try {
+    return globalThis.window?.localStorage.getItem("budget") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function App(props: { form?: Form; about?: boolean }) {
+  const [form, setForm] = useState<Form>(() => props.form ?? { ...emptyForm, budget: savedBudget() });
+  const [text, setText] = useState("");
+  const [about, setAbout] = useState(props.about ?? isAbout());
+  const firstAbout = useRef(about);
 
   const set: SetForm = (change) =>
     setForm((current) => (typeof change === "function" ? change(current) : { ...current, ...change }));
 
-  const go: Go = (screen, field) => {
-    if (screen === place.screen) return setPlace({ screen, field });
-    nextField.current = field;
-    window.location.hash = screen;
+  function readListing(listing: string) {
+    setText(listing);
+    const parsed = parseListing(listing);
+    if (Object.keys(parsed).length > 0) set((current) => applyListing(current, parsed));
+  }
+
+  const go: Go = (field) => {
+    const target = document.getElementById(field);
+    const group = target?.closest("details");
+    if (group) group.open = true;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
   };
 
+  // The bookmark button puts the listing after the "#", which browsers never send to a server.
   useEffect(() => {
     const follow = () => {
-      setPlace({ screen: screenFromAddress(), field: nextField.current });
-      nextField.current = undefined;
+      const { hash } = window.location;
+      if (hash.startsWith(LISTING)) {
+        window.history.replaceState(null, "", window.location.pathname);
+        try {
+          readListing(decodeURIComponent(hash.slice(LISTING.length)));
+        } catch {
+          setText("");
+        }
+      }
+      setAbout(isAbout());
     };
+    follow();
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, []);
 
   useEffect(() => {
-    if (place === firstPlace.current) return;
-    const target = place.field ? document.getElementById(place.field) : document.querySelector<HTMLElement>("h1");
-    const group = target?.closest("details");
-    if (group) group.open = true;
-    if (!place.field) window.scrollTo(0, 0);
-    target?.focus({ preventScroll: !place.field });
-    if (place.field) target?.scrollIntoView({ block: "center" });
-  }, [place]);
+    if (about === firstAbout.current) return;
+    firstAbout.current = about;
+    window.scrollTo(0, 0);
+    document.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [about]);
 
-  async function startReview() {
-    setReview({ status: "loading" });
-    const reply = await reviewPhotos(photos, inviteCode).catch(() => ({ status: "error" as const }));
-    if (reply.status !== "ok") return setReview(reply);
-    set((current) => ({
-      ...current,
-      findings: [
-        ...current.findings.filter((finding) => finding.source !== "photo"),
-        ...toFindings(reply.observations, photos),
-      ],
-    }));
-    setReview({ status: "done", views: reply.views, photoIds: photos.map((photo) => photo.id) });
-    if (window.location.hash === "#photos") go("findings");
-  }
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("budget", form.budget);
+    } catch {
+      // Without storage, the buyer types the budget each visit.
+    }
+  }, [form.budget]);
 
   return (
     <>
       <header>
         <p>Auction bid checker for Ontario</p>
-        <nav aria-label="Steps">
-          <ol>
-            {steps.map(([name, label], index) => (
-              <li key={name}>
-                <button type="button" aria-current={place.screen === name ? "step" : undefined} onClick={() => go(name)}>
-                  <span>{index + 1}</span> {label}
-                </button>
-              </li>
-            ))}
-          </ol>
-        </nav>
       </header>
-      <main className={place.screen}>
-        {place.screen === "listing" && <Listing form={form} set={set} go={go} />}
-        {place.screen === "photos" && (
-          <Photos
-            photos={photos}
-            setPhotos={setPhotos}
-            inviteCode={inviteCode}
-            setInviteCode={setInviteCode}
-            review={review}
-            startReview={() => void startReview()}
-            go={go}
-          />
-        )}
-        {place.screen === "findings" && <Findings form={form} set={set} photos={photos} review={review} go={go} />}
-        {place.screen === "result" && <Result form={form} set={set} review={review} go={go} />}
-        {place.screen === "about" && <About />}
+      <main className={about ? "about" : "check"}>
+        {about ? <About /> : <Check form={form} set={set} go={go} text={text} readListing={readListing} />}
       </main>
       <footer>
         <p>Free to use, with no accounts or ads. Not affiliated with Copart.</p>
-        <a href="#about">About this tool</a>
+        {about ? <a href="#">Back to the checker</a> : <a href="#about">About this tool</a>}
       </footer>
     </>
   );

@@ -148,4 +148,23 @@ describe("readNotes", () => {
     ]);
     expect(readNotes("airbags not deployed").issues).toEqual([]);
   });
+
+  test.each([
+    ["ENGINE KNOCK", "ENGINE"],
+    ["does not start", "ENGINE"],
+    ["TRANSMISSION SLIPS", "TRANSMISSION"],
+    ["brakes not working", "BRAKES"],
+    ["bent steering", "SUSPENSION"],
+    ["rust on rocker panels", "RUST_PATCH"],
+    ["NO KEYS", "KEY"],
+  ])("reads %j as %s", (text, code) => {
+    expect(readNotes(text).issues.map((issue) => issue.repairCode)).toEqual([code]);
+  });
+
+  test.each(["no engine noise", "no transmission issues", "no brake issues", "no rust", "surface rust on frame", "2 keys", "new brakes"])(
+    "adds no repair for %j",
+    (text) => {
+      expect(readNotes(text).issues).toEqual([]);
+    },
+  );
 });

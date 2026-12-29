@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import type { Assessment } from "./calc";
-import { fieldLabels, type Form, isPercent, MAX_DOLLARS, type NumberField, parseField } from "./form";
+import { estimateFor, fieldLabels, type Form, isPercent, MAX_DOLLARS, type NumberField, parseField } from "./form";
 
-export type Screen = "listing" | "photos" | "findings" | "result" | "about";
-export type Go = (screen: Screen, field?: string) => void;
+/** Opens the group a control is in and moves to it. */
+export type Go = (field: string) => void;
 export type SetForm = (change: Partial<Form> | ((form: Form) => Form)) => void;
 export type FormProps = { form: Form; set: SetForm };
 
@@ -33,11 +33,13 @@ export const numberError = (percent = false) =>
 
 export function NumberInput({ field, form, set, hint }: FormProps & { field: NumberField; hint?: ReactNode }) {
   const invalid = parseField(field, form[field]) === undefined;
+  const estimate = estimateFor(field, form);
+  const note = estimate && `Leave blank to use our estimate, ${isPercent(field) ? `${estimate.value}%` : `$${estimate.value.toLocaleString("en-CA")}`}.`;
   return (
     <Field
       id={field}
       label={`${fieldLabels[field]} (${isPercent(field) ? "%" : "$"})`}
-      hint={hint}
+      hint={note || hint ? <>{note} {hint}</> : undefined}
       error={invalid && numberError(isPercent(field))}
     >
       {(describedBy) => (

@@ -81,29 +81,64 @@ const placeholder = <T>(value: T): ConfigValue<T> => ({
   status: "placeholder",
 });
 
-/** Dollars, tax included. A finding with no matching code needs a quote from the user. */
+type Range = { low: number; likely: number; high: number };
+
+/** Dollars, tax included. Used when the listing's notes, keys or highlights point to a fault. */
 export const repairCosts = placeholder({
-  RUST_PATCH: { name: "Patch and paint a rusted area", low: 300, likely: 700, high: 1500 },
-  PANEL: { name: "Replace a door, fender, hood or tailgate", low: 400, likely: 900, high: 1800 },
-  BUMPER: { name: "Repair or replace a bumper", low: 300, likely: 700, high: 1500 },
-  LIGHTS: { name: "Replace a headlight or tail light", low: 100, likely: 300, high: 900 },
-  GLASS: { name: "Replace a windshield or window", low: 300, likely: 500, high: 1200 },
-  TIRES: { name: "Replace a set of tires", low: 500, likely: 900, high: 1600 },
-  BRAKES: { name: "Repair the brakes", low: 300, likely: 700, high: 1500 },
-  ABS: { name: "Find and fix an ABS fault", low: 200, likely: 700, high: 2000 },
-  ENGINE_LIGHT: { name: "Find and fix a check-engine fault", low: 150, likely: 600, high: 2500 },
-  AIRBAGS: { name: "Replace airbags and sensors", low: 1000, likely: 2500, high: 5000 },
-  SUSPENSION: { name: "Repair the suspension or steering", low: 300, likely: 900, high: 2000 },
-  COOLING: { name: "Replace the radiator or cooling parts", low: 300, likely: 800, high: 1800 },
-  INTERIOR: { name: "Repair the interior", low: 200, likely: 600, high: 1500 },
-});
+  RUST_PATCH: { low: 300, likely: 700, high: 1500 },
+  BRAKES: { low: 300, likely: 700, high: 1500 },
+  ABS: { low: 200, likely: 700, high: 2000 },
+  ENGINE_LIGHT: { low: 150, likely: 600, high: 2500 },
+  AIRBAGS: { low: 1000, likely: 2500, high: 5000 },
+  SUSPENSION: { low: 300, likely: 900, high: 2000 },
+  ENGINE: { low: 2000, likely: 4500, high: 8000 },
+  TRANSMISSION: { low: 1500, likely: 3500, high: 6000 },
+  KEY: { low: 150, likely: 350, high: 800 },
+  NOT_DRIVEN: { low: 0, likely: 1500, high: 5000 },
+} satisfies Record<string, Range>);
 export type RepairCode = keyof typeof repairCosts.value;
 
-export const maxPhotos: ConfigValue<number> = { ...placeholder(12), source: "Chosen for this tool" };
-export const maxPhotoEdge: ConfigValue<number> = { ...placeholder(1920), source: "Chosen for this tool" };
+/** Dollars, tax included, by the listing's damage text. The first match wins. No match means no estimate. */
+export const damageCosts = placeholder<({ match: RegExp } & Range)[]>([
+  { match: /water|flood/i, low: 3000, likely: 8000, high: 15000 },
+  { match: /burn|fire/i, low: 3000, likely: 8000, high: 15000 },
+  { match: /rollover/i, low: 5000, likely: 10000, high: 18000 },
+  { match: /all over/i, low: 3000, likely: 7000, high: 14000 },
+  { match: /stripped/i, low: 2000, likely: 5000, high: 10000 },
+  { match: /front/i, low: 1500, likely: 3500, high: 7000 },
+  { match: /rear/i, low: 700, likely: 2500, high: 6000 },
+  { match: /side/i, low: 800, likely: 2500, high: 6000 },
+  { match: /top|roof/i, low: 1000, likely: 3000, high: 7000 },
+  { match: /undercarriage/i, low: 800, likely: 2500, high: 6000 },
+  { match: /engine/i, low: 2000, likely: 4500, high: 8000 },
+  { match: /transmission/i, low: 1500, likely: 3500, high: 6000 },
+  { match: /mechanical/i, low: 500, likely: 2500, high: 6000 },
+  { match: /electrical/i, low: 300, likely: 1200, high: 3500 },
+  { match: /hail/i, low: 500, likely: 2000, high: 5000 },
+  { match: /vandalism/i, low: 500, likely: 1500, high: 4000 },
+  { match: /partial repair/i, low: 1000, likely: 3000, high: 7000 },
+  { match: /minor|dent|scratch/i, low: 200, likely: 800, high: 2000 },
+  { match: /normal wear/i, low: 0, likely: 500, high: 1500 },
+]);
 
-/** After shrinking. Keeps a full upload small enough for the review service to hold in memory. */
-export const maxPhotoBytes: ConfigValue<number> = { ...placeholder(1_300_000), source: "Chosen for this tool" };
+const guess = <T>(value: T, source = "Guessed for this tool until you get quotes"): ConfigValue<T> => ({
+  ...placeholder(value),
+  source,
+});
+
+/** Dollars, tax included, by the yard's province. A territory needs a quote. */
+export const towingCosts = guess<Record<string, number>>({
+  ON: 500, QC: 900, NB: 1800, NS: 2000, PE: 2000, MB: 2000, SK: 2500, AB: 3000, BC: 3500, NL: 3500,
+});
+export const safetyCost = guess(150);
+export const structuralInspectionCost = guess(500);
+export const registrationCost = guess(80);
+export const storageCost = guess(0, "Assumes you collect before storage charges start");
+
+export const outsideOntarioTaxPercent = unverified(
+  13,
+  "Assumes the tax ends up the same as for an Ontario yard. Other provinces charge different rates.",
+);
 
 export const frameRustModels = unverified(
   [{ make: "TOYOTA", model: "TACOMA", from: 2001, to: 2004 }],

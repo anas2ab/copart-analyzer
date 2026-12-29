@@ -2,27 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, test } from "vitest";
 import { App } from "./App";
 import { assess } from "./calc";
-import { damageMismatch, type Finding, missingViews, startingCosts } from "./findings";
-import { applyListing, emptyForm, type Form, parseField, syncNotes, toInputs } from "./form";
+import { applyListing, emptyForm, type Form, listedRepairs, parseField, syncNotes, toInputs } from "./form";
 import { parseListing } from "./listing";
 import { matchRecalls, type RecallFile } from "./recalls";
 import { disclaimer, summaryText } from "./summary";
-import type { Screen } from "./ui";
 import { warnings } from "./warnings";
 
-const issue: Finding = {
-  id: "one",
-  source: "you",
-  photoId: null,
-  area: "rear",
-  whatIsVisible: "Rust on both rear box corners",
-  confidence: null,
-  repairCode: null,
-  userStatus: "accepted",
-  low: "2,500",
-  likely: "3500",
-  high: "$4,500",
-};
 const tacoma: Form = {
   ...applyListing(
     emptyForm,
@@ -30,7 +15,9 @@ const tacoma: Form = {
       "2002 TOYOTA TACOMA DOUBLE CAB\nTitle code: ON - PERMIT NO BRAND - UNFIT\nOdometer: 293,552 km\nHighlights: Run and Drive\nSale location: ON - OTTAWA\nCurrent bid: $1,500.00 CAD",
     ),
   ),
-  findings: [issue],
+  repairLow: "2,500",
+  repairLikely: "3500",
+  repairHigh: "$4,500",
   frame: "CHECKED_OK",
   frameCheckedBy: "Test mechanic",
   frameCheckedOn: "2026-12-28",
@@ -44,8 +31,8 @@ const ranger = applyListing(
   emptyForm,
   parseListing("2009 FORD RANGER\nTitle code: ON - PERMIT NO BRAND\nNotes: FRAME DAMAGE. ABS NOT WORKING\nSale location: ON - TORONTO"),
 );
-const text = (form: Form, screen: Screen = "result") =>
-  renderToStaticMarkup(<App form={form} screen={screen} />)
+const text = (form: Form, about = false) =>
+  renderToStaticMarkup(<App form={form} about={about} />)
     .replace(/<[^>]+>/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&#x27;/g, "'")
@@ -62,12 +49,26 @@ describe("Tacoma, lot 79185526", () => {
     expect(page).toContain(disclaimer);
   });
 
-  it("shows costs but no maximum anywhere while the frame is unknown", () => {
+  // Rule changed by the owner on 2026-12-28: an unknown frame may show a maximum, but only on condition of a sound frame.
+  it("shows costs, and the maximum only on condition of a sound frame, while the frame is unknown", () => {
     const form: Form = { ...tacoma, frame: "UNKNOWN" };
-    for (const output of [text(form), summaryText(form, [], [])]) {
+    for (const output of [text(form), summaryText(form, [])]) {
       expect(output).toContain("Check first");
       expect(output).toContain("all-in cost at a $1,500 bid");
-      for (const leak of maximums) expect(output).not.toContain(leak);
+      expect(output).toContain("If a mechanic says the frame is sound: up to $2,011");
+      expect(output).not.toContain("Bid up to");
+      expect(output.split("2,011")).toHaveLength(2);
+    }
+    expect(text(form)).toContain("Only if the frame is sound and a mechanic confirms lower repairs: $2,866");
+  });
+
+  it("shows no maximum at all while anything besides the frame is missing", () => {
+    for (const change of [{ brand: "UNKNOWN" }, { budget: "" }, { yardProvince: "" }, { tow: "12x" }] as Partial<Form>[]) {
+      const form: Form = { ...tacoma, frame: "UNKNOWN", ...change };
+      for (const output of [text(form), summaryText(form, [])]) {
+        expect(output).toContain("Check first");
+        for (const leak of maximums) expect(output).not.toContain(leak);
+      }
     }
   });
 
@@ -84,7 +85,7 @@ describe("Tacoma, lot 79185526", () => {
   });
 
   it("warns about frame rust, Run and Drive and the Unfit mark", () => {
-    const list = warnings(tacoma, false).join(" ");
+    const list = warnings(tacoma).join(" ");
     expect(list).toMatch(/known for frame rust/);
     expect(list).toMatch(/"Run and Drive" only means/);
     expect(list).toMatch(/"Unfit" appears to mean/);
@@ -99,7 +100,6 @@ describe("Tacoma, lot 79185526", () => {
 describe("Ranger, lot 68938306", () => {
   it("is Avoid from the notes alone, whatever the budget", () => {
     expect(ranger.frame).toBe("FAILED");
-    expect(ranger.findings.map((finding) => finding.whatIsVisible)).toEqual(["ABS reported as not working"]);
     for (const budget of ["", "1000", "250000"]) {
       expect(assess(toInputs({ ...ranger, budget })).verdict).toBe("AVOID");
       expect(text({ ...ranger, budget })).toContain("Avoid The frame is marked as failed.");
@@ -112,62 +112,84 @@ describe("Ranger, lot 68938306", () => {
     expect(assess(toInputs(form)).verdict).toBe("CHECK_FIRST");
   });
 
-  it("keeps the user's own frame answer and finding decisions when notes change", () => {
-    const decided: Form = {
-      ...ranger,
-      frame: "CHECKED_OK",
-      frameCheckedBy: "Shop",
-      findings: ranger.findings.map((finding) => ({ ...finding, userStatus: "removed" })),
-    };
-    const after = syncNotes({ ...decided, notes: `${decided.notes}.` });
+  it("keeps the user's own frame answer when notes change", () => {
+    const after = syncNotes({ ...ranger, frame: "CHECKED_OK", frameCheckedBy: "Shop", notes: `${ranger.notes}.` });
     expect(after.frame).toBe("CHECKED_OK");
-    expect(after.findings[0]?.userStatus).toBe("removed");
-    expect(warnings(after, false).join()).toMatch(/reports frame damage, but/);
+    expect(warnings(after).join()).toMatch(/reports frame damage, but/);
   });
 
   it("forgets the last vehicle's listing when a new one is read", () => {
     const next = applyListing(ranger, parseListing("2015 HONDA CIVIC"));
-    expect(next).toMatchObject({ make: "HONDA", notes: "", frame: "UNKNOWN", findings: [], brand: "UNKNOWN" });
+    expect(next).toMatchObject({ make: "HONDA", notes: "", frame: "UNKNOWN", brand: "UNKNOWN" });
+    expect(applyListing(tacoma, parseListing("2015 HONDA CIVIC"))).toMatchObject({
+      budget: "8,500",
+      frame: "UNKNOWN",
+      frameCheckedBy: "",
+      repairHigh: "",
+      tow: "",
+    });
   });
 });
 
-describe("findings and repair costs", () => {
-  const repairs = (findings: Finding[], noRepairs = false) => toInputs({ ...tacoma, findings, noRepairs }).repairsCents;
+describe("estimates from the listing alone", () => {
+  const pasted = (listing: string, budget = "15000") => applyListing({ ...emptyForm, budget }, parseListing(listing));
+  const page = `2012 HONDA CIVIC
+Title code
+ON - PERMIT NO BRAND
+Odometer
+180,000 km
+Primary damage
+REAR END
+Secondary damage
+MINOR DENT/SCRATCHES
+Highlights
+Run and Drive
+Keys
+No
+Sale location
+ON - TORONTO
+Current bid
+$500.00 CAD`;
 
-  it("counts only accepted findings", () => {
-    const both = [issue, { ...issue, id: "two", userStatus: "removed" as const }];
-    expect(repairs(both)).toEqual({ low: 250000, likely: 350000, high: 450000 });
-  });
-
-  it("gives no maximum while a finding is undecided", () => {
-    const form = { ...tacoma, findings: [issue, { ...issue, id: "two", userStatus: "pending" as const }] };
-    expect(assess(toInputs(form)).verdict).toBe("CHECK_FIRST");
-    expect(text(form)).toContain("Your decision on 1 finding");
-  });
-
-  it("treats no findings as unknown, not free, unless the user says so", () => {
-    expect(repairs([])).toEqual({ low: null, likely: null, high: null });
-    expect(repairs([], true)).toEqual({ low: 0, likely: 0, high: 0 });
-  });
-
-  it("needs a price for an issue without one", () => {
-    expect(repairs([issue, { ...issue, id: "two", high: "" }]).high).toBeNull();
-  });
-
-  it("labels untouched starting costs as placeholders", () => {
-    const abs = { ...issue, repairCode: "ABS" as const, ...startingCosts("ABS") };
-    expect(toInputs({ ...tacoma, findings: [abs] }).repairsStatus).toBe("placeholder");
-    expect(toInputs({ ...tacoma, findings: [{ ...abs, high: "2100" }] }).repairsStatus).toBe("entered");
-  });
-
-  it("works out missing views and damage mismatches", () => {
-    expect(missingViews(["front", "rear", "left", "right", "engine", "dash", "interior", "tires", "vinPlate"])).toEqual([
-      "Underbody and frame",
+  it("needs only the listing and a budget to give a conditional maximum", () => {
+    const form = pasted(page);
+    expect(listedRepairs(form).map((repair) => repair.label)).toEqual([
+      "Damage listed: REAR END",
+      "Damage listed: MINOR DENT/SCRATCHES",
+      "No key",
     ]);
-    const photo = { ...issue, source: "photo" as const };
-    expect(damageMismatch("FRONT END", [photo])).toMatch(/FRONT END/);
-    expect(damageMismatch("REAR END", [photo])).toBeNull();
-    expect(damageMismatch("NORMAL WEAR", [photo])).toBeNull();
+    const result = assess(toInputs(form));
+    expect(result).toMatchObject({ verdict: "CHECK_FIRST", ifFrameSound: { verdict: "BID_UP_TO" } });
+    expect(text(form)).toContain("If a mechanic says the frame is sound: up to $");
+  });
+
+  it("labels its own figures as estimates and the buyer's as entered", () => {
+    const form = pasted(page);
+    expect(toInputs(form)).toMatchObject({ repairsStatus: "placeholder", towCents: 50000, estimated: { tow: "placeholder" } });
+    const own = toInputs({ ...form, repairLow: "0", repairLikely: "0", repairHigh: "0", tow: "300" });
+    expect(own).toMatchObject({ repairsStatus: "entered", repairsCents: { high: 0 }, towCents: 30000 });
+    expect(own.estimated).not.toHaveProperty("tow");
+  });
+
+  it("adds a risk when the vehicle is not listed as Run and Drive", () => {
+    expect(listedRepairs(pasted(page.replace("Run and Drive", "Engine Start Program"))).at(-1)?.label).toMatch(/Not listed as/);
+  });
+
+  it.each(["UNKNOWN", "BIOHAZARD/CHEMICAL", "MISSING/ALTERED VIN"])("does not guess a cost for %s damage", (damage) => {
+    const form = pasted(page.replace("REAR END", damage));
+    expect(toInputs(form).repairsCents.high).toBeNull();
+    expect(text(form)).toContain("Repair costs");
+    expect(text(form)).not.toContain("up to $");
+  });
+
+  it("treats a listing with no damage field as unknown, not free", () => {
+    expect(toInputs(pasted("2012 HONDA CIVIC")).repairsCents.high).toBeNull();
+  });
+
+  it("estimates tax and towing outside Ontario, and an inspection for Salvage only", () => {
+    const quebec = toInputs(pasted(page.replace("ON - TORONTO", "QC - MONTREAL")));
+    expect(quebec).toMatchObject({ outsideOntarioTaxPercent: 13, towCents: 90000, structuralInspectionCents: null });
+    expect(toInputs(pasted(page.replace("PERMIT NO BRAND", "SALVAGE"))).structuralInspectionCents).toBe(50000);
   });
 });
 
@@ -206,18 +228,18 @@ describe("typed numbers", () => {
   });
 
   it("marks a blank cost as missing in the breakdown", () => {
-    expect(text({ ...tacoma, safety: "" })).toContain("Total so far, with costs missing");
-    expect(text({ ...tacoma, tow: "", safety: "", registration: "" })).toContain("4 lines, 3 missing Missing");
+    expect(text({ ...tacoma, contingency: "" })).toContain("Total so far, with costs missing");
+    expect(text({ ...tacoma, contingency: "" })).toContain("4 lines, 1 missing");
   });
 });
 
-test.each(["listing", "photos", "findings", "result", "about"] as const)("the %s screen opens with nothing filled in", (screen) => {
-  const page = text(emptyForm, screen);
+it.each([true, false])("opens with nothing filled in (about page: %s)", (about) => {
+  const page = text(emptyForm, about);
   expect(page).toContain("Not affiliated with Copart");
   for (const leak of ["NaN", "undefined", "null", "Bid up to"]) expect(page).not.toContain(leak);
 });
 
 it("credits unslop on the About page", () => {
-  const page = text(emptyForm, "about");
+  const page = text(emptyForm, true);
   for (const part of ["unslop", "Damir Sokolovsky", "@heydamir", "CC BY 4.0"]) expect(page).toContain(part);
 });

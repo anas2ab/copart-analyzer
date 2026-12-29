@@ -1,11 +1,26 @@
-import { type Brand, type FrameStatus, type Inputs, type Level, type Need } from "./calc";
-import { brokerFlat, brokerPercent, repairCosts, startingContingency } from "./config";
-import { type Finding, startingCosts, usesStartingCosts } from "./findings";
+import { type Brand, type FrameStatus, type Inputs, type Level, type Need, ontarioBrand } from "./calc";
+import {
+  brokerFlat,
+  brokerPercent,
+  type ConfigValue,
+  damageCosts,
+  outsideOntarioTaxPercent,
+  registrationCost,
+  repairCosts,
+  safetyCost,
+  startingContingency,
+  storageCost,
+  structuralInspectionCost,
+  towingCosts,
+} from "./config";
 import { type ParsedListing, readNotes } from "./listing";
 
 export const fieldLabels = {
   currentBid: "Current bid",
   budget: "Your budget",
+  repairLow: "Low repair cost",
+  repairLikely: "Likely repair cost",
+  repairHigh: "High repair cost",
   tow: "Towing",
   safety: "Safety inspection",
   structuralInspection: "Structural inspection",
@@ -34,6 +49,7 @@ export const emptyForm = {
   odometerKm: "",
   ownershipText: "",
   primaryDamage: "",
+  secondaryDamage: "",
   highlights: "",
   notes: "",
   brand: "UNKNOWN" as Brand,
@@ -42,13 +58,14 @@ export const emptyForm = {
   frame: "UNKNOWN" as FrameStatus,
   frameCheckedBy: "",
   frameCheckedOn: "",
-  findings: [] as Finding[],
-  noRepairs: false,
   bidMode: "live" as Inputs["bidMode"],
   licensedDealer: false,
   privateSale: false,
   currentBid: "",
   budget: "",
+  repairLow: "",
+  repairLikely: "",
+  repairHigh: "",
   tow: "",
   safety: "",
   structuralInspection: "",
@@ -86,83 +103,101 @@ export const parseField = (field: NumberField, text: string) => parseNumber(text
 const toCents = (dollars: number | null | undefined) => (dollars == null ? null : Math.round(dollars * 100));
 
 export const vehicleName = (form: Form) => [form.year, form.make, form.model].filter(Boolean).join(" ") || "Your vehicle";
-export const acceptedFindings = (form: Form) => form.findings.filter((finding) => finding.userStatus === "accepted");
 
 export const LISTING_NOTES = "Listing notes";
 
-/** Keeps the frame status and listing findings in step with the notes, without undoing the user's choices. */
+const reported = (form: Form) => readNotes(`${form.primaryDamage}\n${form.secondaryDamage}\n${form.notes}`);
+
+/** Keeps the frame status in step with the listing, without undoing the user's own answer. */
 export function syncNotes(form: Form): Form {
-  const { frameFailed, issues } = readNotes(`${form.primaryDamage}\n${form.notes}`);
+  const { frameFailed } = reported(form);
   const setByNotes = form.frame === "FAILED" && form.frameCheckedBy === LISTING_NOTES;
-  const frame: Partial<Form> =
-    frameFailed && form.frame === "UNKNOWN"
-      ? { frame: "FAILED", frameCheckedBy: LISTING_NOTES, frameCheckedOn: "" }
-      : !frameFailed && setByNotes
-        ? { frame: "UNKNOWN", frameCheckedBy: "" }
-        : {};
-
-  const fromListing = issues.map(
-    ({ id, ...issue }): Finding =>
-      form.findings.find((finding) => finding.id === id) ?? {
-        ...issue,
-        id,
-        source: "listing",
-        photoId: null,
-        confidence: null,
-        userStatus: "pending",
-        ...startingCosts(issue.repairCode),
-      },
-  );
-  return {
-    ...form,
-    ...frame,
-    findings: [...fromListing, ...form.findings.filter((finding) => finding.source !== "listing")],
-  };
+  if (frameFailed && form.frame === "UNKNOWN") {
+    return { ...form, frame: "FAILED", frameCheckedBy: LISTING_NOTES, frameCheckedOn: "" };
+  }
+  return !frameFailed && setByNotes ? { ...form, frame: "UNKNOWN", frameCheckedBy: "" } : form;
 }
 
-/** A newly pasted listing replaces everything that came from the last one. */
+/** A new listing is a new vehicle, so only what belongs to the buyer is kept. */
 export function applyListing(form: Form, parsed: ParsedListing): Form {
-  const cleared = {
-    year: "",
-    make: "",
-    model: "",
-    odometerKm: "",
-    ownershipText: "",
-    primaryDamage: "",
-    highlights: "",
-    notes: "",
-    brand: "UNKNOWN" as const,
-    vehicleType: "LIGHT" as const,
-    yardProvince: "",
-    currentBid: "",
-  };
-  return syncNotes({ ...form, ...cleared, ...parsed });
+  const { budget, bidMode, licensedDealer, brokerFlat, brokerPercent, contingency } = form;
+  return syncNotes({ ...emptyForm, budget, bidMode, licensedDealer, brokerFlat, brokerPercent, contingency, ...parsed });
 }
+
+export type Repair = { label: string } & Record<Level, number | null>;
+
+/** Repairs the listing points to, in dollars. A damage type without an estimate has blank costs, never zero. */
+export function listedRepairs(form: Form): Repair[] {
+  const damage = [form.primaryDamage, form.secondaryDamage]
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .map((text) => ({ text, cost: damageCosts.value.find(({ match }) => match.test(text)) }))
+    .filter(({ text, cost }, index, all) => all.findIndex((other) => (cost ? other.cost === cost : other.text === text)) === index);
+  if (damage.length === 0) return [];
+  const faults = reported(form).issues.map(({ label, repairCode }) => ({ label, ...repairCosts.value[repairCode] }));
+  return [
+    ...damage.map(({ text, cost }) => ({
+      label: `Damage listed: ${text}`,
+      low: cost?.low ?? null,
+      likely: cost?.likely ?? null,
+      high: cost?.high ?? null,
+    })),
+    ...faults,
+    ...(/run\s*(and|&)\s*drive/i.test(form.highlights)
+      ? []
+      : [{ label: 'Not listed as "Run and Drive"', ...repairCosts.value.NOT_DRIVEN }]),
+  ];
+}
+export const enteredRepairs = (form: Form) => [form.repairLow, form.repairLikely, form.repairHigh].some((text) => text.trim());
+
+/** What the tool uses for a cost the user leaves blank. */
+export function estimateFor(field: NumberField, form: Form): Pick<ConfigValue<number>, "value" | "status"> | undefined {
+  const { yardProvince } = form;
+  switch (field) {
+    case "tow": {
+      const value = towingCosts.value[yardProvince];
+      return value === undefined ? undefined : { value, status: towingCosts.status };
+    }
+    case "safety":
+      return safetyCost;
+    case "structuralInspection":
+      return ontarioBrand(form) === "SALVAGE" ? structuralInspectionCost : undefined;
+    case "registration":
+      return registrationCost;
+    case "storage":
+      return storageCost;
+    case "outsideOntarioTax":
+      return yardProvince === "" || yardProvince === "ON" ? undefined : outsideOntarioTaxPercent;
+  }
+}
+const estimatedFields = ["tow", "safety", "structuralInspection", "registration", "storage", "outsideOntarioTax"] as const;
 
 /** False for a blank, unreadable or future date. */
 export const hasHappened = (date: string) => new Date(date) <= new Date();
 
 export function toInputs(form: Form): Inputs {
-  const number = (field: NumberField) => parseField(field, form[field]) ?? null;
+  const blank = (field: NumberField) => parseField(field, form[field]) === null;
+  const number = (field: NumberField) =>
+    parseField(field, form[field]) ?? (blank(field) ? (estimateFor(field, form)?.value ?? null) : null);
   const cents = (field: NumberField) => toCents(number(field));
   const comparables = (["comparable1", "comparable2", "comparable3", "comparable4", "comparable5"] as const).map(cents);
 
-  const accepted = acceptedFindings(form);
-  const repairs = (level: Level) => {
-    if (accepted.length === 0) return form.noRepairs ? 0 : null;
-    const costs = accepted.map((finding) => toCents(parseNumber(finding[level])));
-    return costs.reduce<number | null>((total, cost) => (total === null || cost === null ? null : total + cost), 0);
+  const own = enteredRepairs(form);
+  const listed = listedRepairs(form);
+  const repairs = (level: Level, field: NumberField) => {
+    if (own) return cents(field);
+    if (listed.length === 0) return null;
+    return listed.reduce<number | null>(
+      (total, { [level]: cost }) => (total === null || cost === null ? null : total + cost * 100),
+      0,
+    );
   };
 
-  const pending = form.findings.filter((finding) => finding.userStatus === "pending").length;
   const otherNeeds: Need[] = (Object.keys(fieldLabels) as NumberField[])
     .filter((field) => parseField(field, form[field]) === undefined)
     .map((field) => ({ label: `${fieldLabels[field]} (not a valid number)`, field }));
   if (form.frame === "CHECKED_OK" && !(form.frameCheckedBy.trim() && hasHappened(form.frameCheckedOn))) {
     otherNeeds.push({ label: "Who checked the frame, and when", field: "frameCheckedBy" });
-  }
-  if (pending > 0) {
-    otherNeeds.push({ label: `Your decision on ${pending} ${pending === 1 ? "finding" : "findings"}`, field: "findings" });
   }
 
   return {
@@ -177,8 +212,12 @@ export function toInputs(form: Form): Inputs {
     outsideOntarioTaxPercent: number("outsideOntarioTax"),
     brokerFlatCents: cents("brokerFlat"),
     brokerPercent: number("brokerPercent"),
-    repairsCents: { low: repairs("low"), likely: repairs("likely"), high: repairs("high") },
-    repairsStatus: accepted.some(usesStartingCosts) ? repairCosts.status : "entered",
+    repairsCents: {
+      low: repairs("low", "repairLow"),
+      likely: repairs("likely", "repairLikely"),
+      high: repairs("high", "repairHigh"),
+    },
+    repairsStatus: own ? "entered" : damageCosts.status,
     towCents: cents("tow"),
     safetyCents: cents("safety"),
     structuralInspectionCents: cents("structuralInspection"),
@@ -189,6 +228,9 @@ export function toInputs(form: Form): Inputs {
     comparablesCents: comparables.filter((value) => value !== null),
     askingDiscountPercent: number("askingDiscount"),
     requiredMarginCents: cents("requiredMargin"),
+    estimated: Object.fromEntries(
+      estimatedFields.filter(blank).map((field) => [field, estimateFor(field, form)?.status]),
+    ),
     otherNeeds,
   };
 }

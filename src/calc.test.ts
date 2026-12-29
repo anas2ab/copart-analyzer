@@ -1,6 +1,5 @@
 import { describe, expect, it, test } from "vitest";
 import { allIn, assess, ceilingCents, costLines, type Inputs, maxBid, missingItems } from "./calc";
-import * as limits from "../worker/limits";
 import * as config from "./config";
 
 const usd = (dollars: number) => Math.round(dollars * 100);
@@ -241,6 +240,6 @@ describe("cost lines", () => {
 
 it("has no confirmed values until the owner checks them", () => {
   const confirmedByOwner: string[] = [];
-  const confirmed = Object.entries({ ...config, ...limits }).filter(([, entry]) => entry.status === "confirmed");
+  const confirmed = Object.entries(config).filter(([, entry]) => entry.status === "confirmed");
   expect(confirmed.map(([name]) => name)).toEqual(confirmedByOwner);
 });

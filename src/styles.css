@@ -23,8 +23,7 @@ h1 {
   line-height: 1.25;
   text-wrap: balance;
 }
-h2,
-legend {
+h2 {
   font-size: var(--text-group);
   font-weight: 700;
   line-height: 1.3;
@@ -70,26 +69,6 @@ footer {
 header > p {
   padding: var(--space-3) 0 var(--space-1);
   font-weight: 700;
-}
-nav ol {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 0;
-  list-style: none;
-  border-bottom: 1px solid var(--rule);
-}
-nav button {
-  width: 100%;
-  border: 0;
-  border-bottom: 4px solid transparent;
-  border-radius: 0;
-  padding: 0 var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--text-small);
-}
-nav button[aria-current] {
-  border-bottom-color: var(--text);
-  color: var(--text);
 }
 main {
   display: grid;
@@ -142,23 +121,14 @@ button.main {
   background: var(--action);
   color: var(--action-ink);
 }
-button.main:enabled:hover {
+button.main:hover {
   background: var(--action-hover);
 }
-button:enabled:active {
+button:active {
   background: var(--surface);
 }
-button.main:enabled:active {
+button.main:active {
   background: var(--action-press);
-}
-nav button:hover {
-  border-color: transparent transparent var(--rule);
-}
-button:disabled {
-  border-color: var(--field-border);
-  background: var(--surface);
-  color: var(--text-muted);
-  cursor: not-allowed;
 }
 .field {
   display: grid;
@@ -182,40 +152,6 @@ textarea {
 }
 textarea {
   resize: vertical;
-}
-input[type="file"] {
-  padding: 0;
-  border: 0;
-}
-::file-selector-button {
-  min-height: var(--tap);
-  margin: 0 var(--space-3) 0 0;
-  padding: var(--space-2) var(--space-4);
-  border: 2px solid var(--action);
-  border-radius: var(--radius-control);
-  background: var(--page);
-  color: var(--action);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--quick), color var(--quick), border-color var(--quick);
-}
-input:enabled::file-selector-button:hover {
-  border-color: var(--action-hover);
-  color: var(--action-hover);
-}
-input:enabled::file-selector-button:active {
-  background: var(--surface);
-}
-input:disabled::file-selector-button {
-  border-color: var(--field-border);
-  background: var(--surface);
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-/* The browser says "No file chosen" even after photos are added. The label has the real count. */
-.has-photos {
-  color: transparent;
 }
 [aria-invalid="true"] {
   border-color: var(--error);
@@ -242,31 +178,18 @@ input:disabled::file-selector-button {
 fieldset {
   display: grid;
   gap: var(--space-2);
-  margin-top: var(--space-4);
-  padding: var(--space-4) 0 0;
-  border: 0;
-  border-top: 3px solid var(--text);
   min-width: 0;
-}
-legend {
-  float: left;
   padding: 0;
+  border: 0;
 }
-.actions {
-  display: grid;
-  gap: var(--space-2);
+/* The group row above already shows this text. Screen readers still need it. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-.actions.row {
-  display: flex;
-  align-items: center;
-}
-.actions.row > * {
-  flex: 1;
-}
-.kept {
-  font-weight: 700;
-}
-
 /* Verdict signs */
 .symbol {
   flex: none;
@@ -318,108 +241,13 @@ legend {
   font-weight: 600;
   line-height: 1.3;
 }
-.caution,
-.notice {
+.caution {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
   background: var(--caution-surface);
-}
-.caution {
   display: flex;
   gap: var(--space-3);
   align-items: flex-start;
-}
-.notice {
-  display: grid;
-  gap: var(--space-1);
-}
-
-/* Photos and findings */
-.empty {
-  padding: var(--space-5) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-.photo-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: var(--space-4) var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-.photo-list li {
-  display: grid;
-  gap: var(--space-1);
-}
-.photo-list img {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-.outline {
-  display: grid;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-.outline i {
-  height: 56px;
-  border: 2px solid var(--rule);
-  border-radius: var(--radius-control);
-}
-#findings {
-  display: grid;
-  gap: var(--space-5);
-}
-.finding {
-  display: grid;
-  gap: var(--space-3) var(--space-4);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--rule);
-}
-.finding-photo {
-  display: grid;
-  gap: var(--space-1);
-  align-content: start;
-  font-size: var(--text-small);
-}
-.finding-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  align-content: start;
-}
-.finding-cost,
-.finding .edit {
-  margin-top: var(--space-2);
-}
-.finding img {
-  width: 100%;
-  max-height: 320px;
-  object-fit: contain;
-  border-radius: var(--radius-control);
-  background: var(--surface);
-}
-.finding .actions {
-  margin-top: var(--space-3);
-}
-.finding.removed {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--text-muted);
-}
-.finding.removed button {
-  flex-shrink: 0;
-}
-.edit {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--surface);
 }
 .columns.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -444,11 +272,20 @@ legend {
 .details section {
   gap: var(--space-3);
 }
-.answer > .muted {
-  margin-top: calc(-1 * var(--space-3));
+.vehicle {
+  font-size: var(--text-title);
+  line-height: 1.25;
 }
-.answer > .muted:empty {
-  display: none;
+.bookmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--action);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: grab;
 }
 .needs {
   padding: 0;
@@ -562,23 +399,13 @@ summary > span {
   .columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .actions:not(.row) {
-    display: flex;
-    flex-wrap: wrap;
-  }
-  main > button {
-    justify-self: start;
-  }
-  .finding:has(> .finding-photo) {
-    grid-template-columns: 280px minmax(0, 1fr);
-  }
 }
 @media (min-width: 900px) {
-  main.result,
-  body:has(main.result) :is(header, footer) {
+  main.check,
+  body:has(main.check) :is(header, footer) {
     max-width: 1080px;
   }
-  main.result > .result {
+  main.check > .result {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
     gap: var(--space-7);
   }

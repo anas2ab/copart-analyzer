@@ -1,8 +1,7 @@
-import { allIn, assess, type Assessment, type CostLine, costLines, type Inputs, type Level } from "./calc";
+import { allIn, assess, type Assessment, type CostLine, costLines, type Inputs } from "./calc";
 import * as config from "./config";
-import { acceptedFindings, type Form, parseField, toInputs, vehicleName } from "./form";
+import { enteredRepairs, type Form, listedRepairs, parseField, toInputs, vehicleName } from "./form";
 
-export const levels: Level[] = ["low", "likely", "high"];
 export const statusNames: Record<CostLine["status"], string> = {
   confirmed: "Confirmed",
   second_hand: "Estimate, second-hand source",
@@ -11,7 +10,7 @@ export const statusNames: Record<CostLine["status"], string> = {
   entered: "You entered this",
 };
 export const disclaimer =
-  "This is an AI reading of the photos you supplied, not an inspection. It can miss damage and can report damage that is not there. Costs are estimates. Not affiliated with Copart. Check fees, ownership brand and safety requirements before you bid.";
+  "This is an estimate from the listing's own text, not an inspection. A listing can leave out damage. Costs are estimates. Not affiliated with Copart. Check fees, ownership brand and safety requirements before you bid.";
 
 export const money = (cents: number) =>
   (cents / 100).toLocaleString("en-CA", { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol" });
@@ -24,16 +23,19 @@ export const verdictNames: Record<Assessment["verdict"], string> = {
   BID_UP_TO: "Bid up to",
 };
 
-/** The bid the cost list is based on: the one asked for, then the maximum, then the current bid. */
+/** The bid the cost list is based on: the one asked for, the maximum, the current bid, then the maximum for a sound frame. */
 export function costedBid(form: Form, inputs: Inputs, result: Assessment): number | null {
   const asked = parseField("costBid", form.costBid) || null;
-  const dollars = asked ?? (result.verdict === "BID_UP_TO" ? result.maxBid : (inputs.currentBidCents ?? 0) / 100);
+  const ifSound = result.verdict === "CHECK_FIRST" && result.ifFrameSound?.verdict === "BID_UP_TO" ? result.ifFrameSound.maxBid : 0;
+  const dollars = asked ?? (result.verdict === "BID_UP_TO" ? result.maxBid : (inputs.currentBidCents ?? 0) / 100 || ifSound);
   return dollars > 0 ? Math.floor(dollars) : null;
 }
 
 export function assumptions(inputs: Inputs): string[] {
   return [
     "The maximum bid uses the high repair cost.",
+    ...(inputs.repairsStatus === "entered" ? [] : ["Repairs are guessed from the damage, notes and highlights in the listing."]),
+    ...(inputs.estimated?.storage ? ["You collect the vehicle before storage charges start."] : []),
     inputs.bidMode === "live" ? "You bid live, not in advance." : "You bid in advance, not live.",
     inputs.licensedDealer
       ? "You are a licensed dealer, so there are no broker fees."
@@ -48,7 +50,18 @@ export function assumptions(inputs: Inputs): string[] {
   ];
 }
 
-export function summaryText(form: Form, warningList: string[], missingPhotos: string[]): string {
+/** What a sound frame would allow. Always worded as a condition. */
+export function ifFrameSoundText(result: Assessment): string | null {
+  if (result.verdict !== "CHECK_FIRST" || !result.ifFrameSound) return null;
+  const { ifFrameSound } = result;
+  if (ifFrameSound.verdict === "BID_UP_TO") return `If a mechanic says the frame is sound: up to ${wholeDollars(ifFrameSound.maxBid)}`;
+  const { high } = ifFrameSound.maxBids;
+  return high === null
+    ? "Even with a sound frame, no bid fits your ceiling with high repairs"
+    : `Even with a sound frame, bidding has reached your ${wholeDollars(high)} maximum`;
+}
+
+export function summaryText(form: Form, warningList: string[]): string {
   const inputs = toInputs(form);
   const result = assess(inputs);
   const bid = costedBid(form, inputs, result);
@@ -58,9 +71,10 @@ export function summaryText(form: Form, warningList: string[], missingPhotos: st
     vehicleName(form),
     result.verdict === "BID_UP_TO" ? `Bid up to ${wholeDollars(result.maxBid)} (estimate)` : verdictNames[result.verdict],
     ...result.reasons.map((reason) => `- ${reason}`),
+    ...(ifFrameSoundText(result) ? [`${ifFrameSoundText(result)} (estimate)`] : []),
     ...section(
-      "Accepted issues",
-      acceptedFindings(form).map((finding) => finding.whatIsVisible),
+      "Repairs counted",
+      enteredRepairs(form) ? ["Your own figures"] : listedRepairs(form).map((repair) => repair.label),
     ),
     ...(bid === null
       ? []
@@ -75,7 +89,6 @@ export function summaryText(form: Form, warningList: string[], missingPhotos: st
           `${costLines(bid, inputs, "high").some((line) => line.cents === null) ? "Total so far, with costs missing" : "Total"}: ${money(allIn(bid, inputs, "high"))}`,
         ]),
     ...section("Warnings", warningList),
-    ...section("Photos still needed", missingPhotos),
     ...section("Assumptions", assumptions(inputs)),
     "",
     disclaimer,

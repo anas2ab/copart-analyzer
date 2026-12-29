@@ -31,6 +31,8 @@ export type Inputs = {
   requiredMarginCents: number | null;
   /** Where the repair figures came from. */
   repairsStatus: CostLine["status"];
+  /** Fields the tool filled in itself. Anything not listed was entered by the user. */
+  estimated?: Partial<Record<"tow" | "safety" | "structuralInspection" | "registration" | "storage" | "outsideOntarioTax", Status>>;
   /** Anything else that must be settled before a maximum bid, such as an unreadable field. */
   otherNeeds: Need[];
 };
@@ -43,7 +45,10 @@ export type CostLine = { label: string; cents: number | null; status: Status | "
 export type MaxBids = Record<Level, number | null>;
 export type Assessment =
   | { verdict: "AVOID"; reasons: string[] }
-  | { verdict: "CHECK_FIRST"; reasons: string[] }
+  /** ifFrameSound is set only when a frame check is the one thing missing. Always show it with that condition. */
+  | { verdict: "CHECK_FIRST"; reasons: string[]; ifFrameSound?: Priced }
+  | Priced;
+export type Priced =
   | { verdict: "AVOID_AT_THIS_PRICE"; reasons: string[]; maxBids: MaxBids }
   | { verdict: "BID_UP_TO"; reasons: string[]; maxBids: MaxBids; maxBid: number };
 
@@ -69,10 +74,11 @@ function virtualFeeCents(bid: number, mode: Inputs["bidMode"]): number {
   return usd(mode === "live" ? live : preBid);
 }
 
-const isOntario = (inputs: Inputs) => inputs.yardProvince === "ON";
+type Origin = Pick<Inputs, "brand" | "yardProvince">;
+const isOntario = (inputs: Origin) => inputs.yardProvince === "ON";
 
 /** A Rebuilt brand from another province is Salvage in Ontario until it passes an inspection there. */
-const ontarioBrand = (inputs: Inputs): Brand =>
+export const ontarioBrand = (inputs: Origin): Brand =>
   inputs.brand === "REBUILT" && inputs.yardProvince !== "" && !isOntario(inputs) ? "SALVAGE" : inputs.brand;
 
 const invoiceTaxPercent = (inputs: Inputs) =>
@@ -109,11 +115,11 @@ export function costLines(bid: number, inputs: Inputs, level: Level): CostLine[]
           fee("Auction surcharge on broker purchases", usd(config.brokerSurcharge.value), config.brokerSurcharge.status),
           fee("Broker's own fee", brokerFeeCents(bid, inputs), brokerStatus(inputs)),
         ]),
-    fee("Storage", inputs.storageCents),
+    fee("Storage", inputs.storageCents, inputs.estimated?.storage),
   ];
 
   const rate = invoiceTaxPercent(inputs);
-  const rateStatus = isOntario(inputs) ? config.ontarioHstPercent.status : "entered";
+  const rateStatus = isOntario(inputs) ? config.ontarioHstPercent.status : inputs.estimated?.outsideOntarioTax;
   const tax = (cents: number) => (rate === null ? null : percentOf(cents, rate));
   const taxLines = inputs.privateSale
     ? [
@@ -130,13 +136,13 @@ export function costLines(bid: number, inputs: Inputs, level: Level): CostLine[]
     bidLine,
     ...feeLines,
     ...taxLines,
-    road("Towing", inputs.towCents),
+    road("Towing", inputs.towCents, inputs.estimated?.tow),
     inGroup("repairs")("Repairs", inputs.repairsCents[level], inputs.repairsStatus),
-    road("Safety inspection", inputs.safetyCents),
+    road("Safety inspection", inputs.safetyCents, inputs.estimated?.safety),
     ...(ontarioBrand(inputs) === "SALVAGE" || inputs.structuralInspectionCents !== null
-      ? [road("Structural inspection", inputs.structuralInspectionCents)]
+      ? [road("Structural inspection", inputs.structuralInspectionCents, inputs.estimated?.structuralInspection)]
       : []),
-    road("Permit and plates", inputs.registrationCents),
+    road("Permit and plates", inputs.registrationCents, inputs.estimated?.registration),
     road(
       "Contingency",
       inputs.contingencyCents,
@@ -186,8 +192,8 @@ export function missingItems(inputs: Inputs): Need[] {
   const elsewhere = inputs.yardProvince !== "" && !isOntario(inputs);
   const checks: [label: string, field: string, missing: boolean][] = [
     ["Your budget", "budget", inputs.budgetCents === null],
-    ["Repair costs", "findings", repairsBlank],
-    ["Repair costs in order, low to high", "findings", !repairsBlank && (low > likely || likely > high)],
+    ["Repair costs", "repairLow", repairsBlank],
+    ["Repair costs in order, low to high", "repairLow", !repairsBlank && (low > likely || likely > high)],
     ["Province of the yard", "yardProvince", inputs.yardProvince === ""],
     ["Invoice tax rate for a yard outside Ontario", "outsideOntarioTax", elsewhere && inputs.outsideOntarioTaxPercent === null],
     ["Towing", "tow", inputs.towCents === null],
@@ -212,7 +218,7 @@ export function missingItems(inputs: Inputs): Need[] {
   ];
 }
 
-/** The verdict rules, in the plan's order. Only the last two results can carry a maximum bid. */
+/** The verdict rules, in the plan's order. A maximum appears only in the last two, or on condition of a sound frame. */
 export function assess(inputs: Inputs): Assessment {
   const brand = ontarioBrand(inputs);
 
@@ -232,6 +238,10 @@ export function assess(inputs: Inputs): Assessment {
     ...(brand === "UNKNOWN" ? ["The ownership brand is unknown."] : []),
     ...missingItems(inputs).map((need) => `Still needed: ${need.label}`),
   ];
+  if (unknowns.length === 1 && inputs.frame === "UNKNOWN") {
+    const ifFrameSound = assess({ ...inputs, frame: "CHECKED_OK" });
+    if ("maxBids" in ifFrameSound) return { verdict: "CHECK_FIRST", reasons: unknowns, ifFrameSound };
+  }
   if (unknowns.length > 0) return { verdict: "CHECK_FIRST", reasons: unknowns };
 
   const maxBids: MaxBids = {
@@ -247,7 +257,7 @@ export function assess(inputs: Inputs): Assessment {
   }
   return {
     verdict: "BID_UP_TO",
-    reasons: ["This allows for the high repair cost, because photos cannot show hidden faults."],
+    reasons: ["This allows for the high repair cost, because a listing cannot show hidden faults."],
     maxBids,
     maxBid: maxBids.high,
   };

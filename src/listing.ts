@@ -1,6 +1,5 @@
 import type { Brand, Inputs } from "./calc";
 import type { RepairCode } from "./config";
-import type { Area } from "./findings";
 
 export type ParsedListing = Partial<{
   year: string;
@@ -13,6 +12,7 @@ export type ParsedListing = Partial<{
   yardProvince: string;
   currentBid: string;
   primaryDamage: string;
+  secondaryDamage: string;
   highlights: string;
   notes: string;
 }>;
@@ -33,11 +33,13 @@ export const provinceNames: Record<string, string> = {
   YT: "Yukon",
 };
 
-type Key = "ownership" | "odometer" | "damage" | "bid" | "location" | "notes" | "highlights" | "type" | "skip";
+type Key = "ownership" | "odometer" | "damage" | "damage2" | "keys" | "bid" | "location" | "notes" | "highlights" | "type" | "skip";
 const labels: [pattern: RegExp, key: Key][] = [
   [/^(title code|title type|title|ownership( type| document)?|sale document|document type|brand)$/, "ownership"],
   [/^odometer( reading)?$/, "odometer"],
   [/^(primary damage|damage)$/, "damage"],
+  [/^secondary damage$/, "damage2"],
+  [/^(has )?keys?$/, "keys"],
   [/^(current bid|high bid|bid)$/, "bid"],
   [/^((sale |lot |yard )?location|yard( name)?)$/, "location"],
   [/^((special |lot |additional |seller )?notes?|comments?|announcements?)$/, "notes"],
@@ -45,7 +47,7 @@ const labels: [pattern: RegExp, key: Key][] = [
   [/^vehicle type$/, "type"],
   // Known labels we do not use. Listing them stops their text from running into the notes.
   [
-    /^(lot( number| #)?|vin|secondary damage|estimated retail value|retail value|cylinders|colou?r|body style|engine( type)?|transmission|drive|fuel|keys?|sale (date|name|status)|time left|last updated|item #?|grid\/row|lane\/item.*|bid status)$/,
+    /^(lot( number| #)?|vin|estimated retail value|retail value|cylinders|colou?r|body style|engine( type)?|transmission|drive|fuel|sale (date|name|status)|time left|last updated|item #?|grid\/row|lane\/item.*|bid status)$/,
     "skip",
   ],
 ];
@@ -115,8 +117,12 @@ export function parseListing(text: string): ParsedListing {
 
   const damage = first("damage");
   if (damage) result.primaryDamage = damage;
-  if (/\brun\s*(and|&)\s*drive\b/i.test(text)) result.highlights = "Run and Drive";
-  else if (first("highlights")) result.highlights = first("highlights")!;
+  const damage2 = first("damage2");
+  if (damage2 && /[a-z]/i.test(damage2)) result.secondaryDamage = damage2;
+  // A whole page can explain "Run and Drive" elsewhere, so a labelled highlight wins.
+  const highlights = first("highlights");
+  if (/\brun\s*(and|&)\s*drive\b/i.test(highlights ?? text)) result.highlights = "Run and Drive";
+  else if (highlights) result.highlights = highlights;
   const type = first("type");
   if (type) result.vehicleType = /motorcycle/i.test(type) ? "MOTORCYCLE" : "LIGHT";
   const province = readProvince(first("location") ?? "");
@@ -126,12 +132,13 @@ export function parseListing(text: string): ParsedListing {
     const { frameFailed, frameRust, issues } = readNotes(line);
     return frameFailed || frameRust || issues.length > 0;
   });
-  const notes = [...(values.get("notes") ?? []), ...unlabelled];
+  const noKeys = /^no\b/i.test(first("keys") ?? "") ? ["NO KEYS"] : [];
+  const notes = [...(values.get("notes") ?? []), ...unlabelled, ...noKeys];
   if (notes.length > 0) result.notes = notes.join("\n");
   return result;
 }
 
-export type NoteIssue = { id: string; whatIsVisible: string; area: Area; repairCode: RepairCode };
+export type NoteIssue = { id: string; label: string; repairCode: RepairCode };
 
 const broken = "damag\\w*|bent|broken|crack\\w*|rotten|rotted|twisted|kinked|buckled|compromised|fail\\w*|holes?";
 const filler =
@@ -147,21 +154,55 @@ const noFrame = [
 const otherFrames = /\b(windows?|doors?|windshield|licen[cs]e plate|plate|seat|sunroof|radiator|mirror|bed) frame\b/g;
 const fault = /not (work|function|operat)|inop|fault|light|warning|issue|problem|defect|fail|disabled|missing|doesn't|does not/;
 
+/** True when a clause names the part and a problem with it, and does not say there is none. */
+const reports = (clause: string, part: string, problem: RegExp) =>
+  new RegExp(`\\b(${part})\\b`).test(clause) &&
+  problem.test(clause) &&
+  !new RegExp(`\\b(no|without) ((known|visible|reported|apparent) )?(${part})\\b`).test(clause);
+
 const issueRules: { issue: NoteIssue; found: (clause: string) => boolean }[] = [
   {
-    issue: { id: "listing-abs", whatIsVisible: "ABS reported as not working", area: "dash", repairCode: "ABS" },
+    issue: { id: "listing-abs", label: "ABS reported as not working", repairCode: "ABS" },
     found: (clause) => /\babs\b|anti-?lock/.test(clause) && fault.test(clause) && !/\bno (known )?(abs|anti-?lock)/.test(clause),
   },
   {
-    issue: { id: "listing-airbags", whatIsVisible: "Airbags reported as deployed or faulty", area: "interior", repairCode: "AIRBAGS" },
+    issue: { id: "listing-airbags", label: "Airbags reported as deployed or faulty", repairCode: "AIRBAGS" },
     found: (clause) =>
       /air ?bags?/.test(clause) &&
       (/deployed|blown/.test(clause) || fault.test(clause)) &&
       !/not (been )?deployed|\bno (known )?air ?bag/.test(clause),
   },
   {
-    issue: { id: "listing-engine-light", whatIsVisible: "Engine warning light reported", area: "dash", repairCode: "ENGINE_LIGHT" },
+    issue: { id: "listing-engine-light", label: "Engine warning light reported", repairCode: "ENGINE_LIGHT" },
     found: (clause) => /check[- ]engine|engine light/.test(clause) && !/\bno (check[- ]engine|engine light)/.test(clause),
+  },
+  {
+    issue: { id: "listing-engine", label: "Engine fault reported", repairCode: "ENGINE" },
+    found: (clause) =>
+      reports(clause, "engine|motor", /knock|seized|blown|noise|damage|overheat|misfire|bad|inop|fail|not (run|start|turn)/) ||
+      /(does not|doesn't|will not|won't|no) start/.test(clause),
+  },
+  {
+    issue: { id: "listing-transmission", label: "Transmission fault reported", repairCode: "TRANSMISSION" },
+    found: (clause) => reports(clause, "transmission", fault) || reports(clause, "transmission", /slip|noise|damage|bad|blown/),
+  },
+  {
+    issue: { id: "listing-brakes", label: "Brake fault reported", repairCode: "BRAKES" },
+    found: (clause) => reports(clause, "brakes?", fault) || reports(clause, "brakes?", /bad|seized|worn|noise/),
+  },
+  {
+    issue: { id: "listing-suspension", label: "Suspension or steering fault reported", repairCode: "SUSPENSION" },
+    found: (clause) =>
+      reports(clause, "suspension|steering", fault) ||
+      reports(clause, "suspension|steering", /bad|bent|broken|damage|worn|noise|loose/),
+  },
+  {
+    issue: { id: "listing-rust", label: "Body rust reported", repairCode: "RUST_PATCH" },
+    found: (clause) => /\brust/.test(clause) && !/\b(sub)?frame\b|\b(no|not|without|free of)\b/.test(clause),
+  },
+  {
+    issue: { id: "listing-key", label: "No key", repairCode: "KEY" },
+    found: (clause) => /\b(no|missing|without) (the )?keys?\b|\bkeys? (is |are )?(missing|not )/.test(clause),
   },
 ];
 
