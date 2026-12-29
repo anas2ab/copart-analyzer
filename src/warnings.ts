@@ -20,6 +20,10 @@ export function warnings(form: Form): string[] {
       '"Run and Drive" only means the vehicle started and moved under its own power. It says nothing about whether it is roadworthy.',
     /\bunfit\b/i.test(form.ownershipText) &&
       '"Unfit" appears to mean the vehicle has no valid safety certificate yet. This is unverified, so check before you bid.',
+    /not actual/i.test(form.notes) && "The listing says the odometer is not actual, so the real distance could be higher.",
+    /clean title/i.test(form.ownershipText) &&
+      form.brand === "NONE" &&
+      'The listing says "clean title", which this tool reads as no brand. That is unverified, so check the brand on the permit.',
     form.brand === "REBUILT" &&
       "A Rebuilt brand from another province counts as Salvage in Ontario until the vehicle passes an Ontario inspection. Check where it was branded.",
   ].filter((warning) => typeof warning === "string");

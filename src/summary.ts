@@ -34,7 +34,7 @@ export function costedBid(form: Form, inputs: Inputs, result: Assessment): numbe
 export function assumptions(inputs: Inputs): string[] {
   return [
     "The maximum bid uses the high repair cost.",
-    ...(inputs.repairsStatus === "entered" ? [] : ["Repairs are guessed from the damage, notes and highlights in the listing."]),
+    ...(inputs.repairsStatus === "entered" ? [] : ["Repairs are guessed from the damage, notes, highlights and odometer in the listing. Possible repairs count only in the high total."]),
     ...(inputs.estimated?.storage ? ["You collect the vehicle before storage charges start."] : []),
     inputs.bidMode === "live" ? "You bid live, not in advance." : "You bid in advance, not live.",
     inputs.licensedDealer
@@ -74,7 +74,7 @@ export function summaryText(form: Form, warningList: string[]): string {
     ...(ifFrameSoundText(result) ? [`${ifFrameSoundText(result)} (estimate)`] : []),
     ...section(
       "Repairs counted",
-      enteredRepairs(form) ? ["Your own figures"] : listedRepairs(form).map((repair) => repair.label),
+      enteredRepairs(form) ? ["Your own figures"] : listedRepairs(form).map(({ name, reason, certainty }) => `${name}, ${certainty} (${reason})`),
     ),
     ...(bid === null
       ? []

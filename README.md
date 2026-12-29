@@ -17,7 +17,8 @@ Open the address Vite prints. There is no server, key or account.
 1. Open a listing in your browser and copy all of its text, or use the bookmark button the page offers on a computer.
 2. Paste the text and enter your budget.
 
-Copart's bot protection blocks requests from tools, so pasting a link does not work.
+Copart's bot protection blocks requests from tools, so a pasted link only gives what its own words say: the vehicle, title
+and province.
 
 Everything else is guessed from the listing and can be changed. The guesses, with their source and status, are in
 [src/config.ts](src/config.ts). The version with photo review is on the `master` branch at commit 70143fa.

@@ -1,5 +1,5 @@
 import type { Brand, Inputs } from "./calc";
-import type { RepairCode } from "./config";
+import { damageRepairs, repairCosts, type RepairCode } from "./config";
 
 export type ParsedListing = Partial<{
   year: string;
@@ -54,7 +54,7 @@ const labels: [pattern: RegExp, key: Key][] = [
 const keyFor = (text: string) => labels.find(([pattern]) => pattern.test(text.trim().toLowerCase()))?.[1];
 
 function readBrand(text: string): Brand {
-  const rest = text.replace(/\bno brand\b/gi, "NONE").replace(/\bnon[- ]?repairable\b/gi, "IRREPARABLE");
+  const rest = text.replace(/\bno brand\b|\bclean title\b/gi, "NONE").replace(/\bnon[- ]?repairable\b/gi, "IRREPARABLE");
   const found = (["NONE", "REBUILT", "SALVAGE", "IRREPARABLE"] as const).filter((brand) =>
     new RegExp(`\\b${brand}\\b`, "i").test(rest),
   );
@@ -66,17 +66,30 @@ function readProvince(text: string): string | undefined {
   return code ?? Object.keys(provinceNames).find((key) => text.toLowerCase().includes(provinceNames[key]!.toLowerCase()));
 }
 
+/** Copart's links carry a few facts, such as /lot/123/clean-title-2019-ram-1500-on-toronto. */
+function readLink(text: string) {
+  const slug = text.match(/copart\.(?:ca|com)\/lot\/\d+\/([a-z0-9-]+)/i)?.[1]?.toLowerCase();
+  const [, title, year, name, province] = slug?.match(/^(?:(.+?)-)?((?:19|20)\d{2})-(.+)-(on|ab|bc|mb|nb|nl|ns|nt|nu|pe|qc|sk|yt)-[a-z-]+$/) ?? [];
+  if (!year || !name || !province) return undefined;
+  return { title: title?.replace(/-/g, " "), vehicle: `${year} ${name.replace(/-/g, " ").toUpperCase()}`, province: province.toUpperCase() };
+}
+
+const inline =
+  /^(odometer(?: reading)?|primary damage|secondary damage|current bid|high bid|title (?:code|type)|(?:sale |yard )?location|highlights?|vehicle type)\s+(\S.*)$/i;
+const titlePhrase = /\b(clean|salvage|rebuilt|irreparable|non-?repairable) title\b/i;
+
 const twoWordMakes = /^(land rover|range rover|alfa romeo|aston martin|mercedes benz|harley davidson|am general|moto guzzi|royal enfield|indian motorcycle)\b/i;
 
 /** Reads what it can from pasted text. A field it cannot find is left out, never guessed. */
 export function parseListing(text: string): ParsedListing {
+  const link = readLink(text);
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const values = new Map<Key, string[]>();
   const loose: string[] = [];
 
   let open: Key | undefined;
   for (const line of lines) {
-    const [, label, value = ""] = line.match(/^([^:\t]{2,40})[:\t]\s*(.*)$/) ?? [];
+    const [, label, value = ""] = line.match(/^([^:\t]{2,40})[:\t]\s*(.*)$/) ?? line.match(inline) ?? [];
     const key = keyFor(label ?? line);
     if (key) {
       open = key;
@@ -90,7 +103,10 @@ export function parseListing(text: string): ParsedListing {
   const first = (key: Key) => values.get(key)?.[0];
 
   const result: ParsedListing = {};
-  const title = loose.map((line) => line.match(/^((?:19|20)\d{2})\s+(\S.*)$/)).find(Boolean);
+  const vehicles = loose.filter((line) => /^(19|20)\d{2}\s+[a-z]/i.test(line));
+  const linkYear = link?.vehicle.slice(0, 4);
+  const vehicle = vehicles.find((line) => line.startsWith(linkYear ?? "")) ?? link?.vehicle;
+  const title = vehicle?.match(/^(\d{4})\s+(\S.*)$/);
   if (title) {
     const [, year, name] = title as unknown as [string, string, string];
     const make = name.match(twoWordMakes)?.[0] ?? name.split(/\s+/)[0]!;
@@ -99,23 +115,33 @@ export function parseListing(text: string): ParsedListing {
     result.model = name.slice(make.length).trim();
   }
 
+  // "Clean Title ( NU - ON )" is the page's own wording. Menus say "Clean title" too, so prefer one with a code.
+  const phrases = loose.filter((line) => titlePhrase.test(line) && line.length < 60);
+  const phrase = phrases.find((line) => line.includes("(")) ?? link?.title ?? phrases[0];
   const ownership = values.get("ownership")?.join(" ");
-  if (ownership) {
-    result.ownershipText = ownership;
-    result.brand = readBrand(ownership);
+  const texts = [ownership, phrase].filter((item) => item !== undefined);
+  if (texts.length > 0) {
+    const brands = texts.map(readBrand);
+    result.brand = brands.find((brand) => brand !== "UNKNOWN") ?? "UNKNOWN";
+    result.ownershipText = texts[Math.max(0, brands.findIndex((brand) => brand !== "UNKNOWN"))]!;
   }
 
-  const odometer = first("odometer")?.match(/([\d,]+)\s*(km|kilomet|mi)/i);
+  const odometer = first("odometer")?.match(/(\d[\d,]*)\s*(km|kilomet|mi)?/i);
   if (odometer) {
     const distance = Number(odometer[1]!.replace(/,/g, ""));
-    result.odometerKm = String(odometer[2]!.toLowerCase() === "mi" ? Math.round(distance * 1.609344) : distance);
+    result.odometerKm = String(odometer[2]?.toLowerCase() === "mi" ? Math.round(distance * 1.609344) : distance);
   }
 
   const bid = first("bid");
   const amount = bid?.match(/\d[\d,]*(\.\d{1,2})?/)?.[0];
   if (bid && amount && !/usd|us\$/i.test(bid)) result.currentBid = String(Number(amount.replace(/,/g, "")));
 
-  const damage = first("damage");
+  // Search results write it as "Minor Dent/Scratches Damage", with no label.
+  const damage =
+    first("damage") ??
+    loose
+      .map((line) => line.match(/^([a-z /&-]{3,30}) damage$/i)?.[1])
+      .find((name) => name && damageRepairs.value.some(({ match }) => match.test(name)));
   if (damage) result.primaryDamage = damage;
   const damage2 = first("damage2");
   if (damage2 && /[a-z]/i.test(damage2)) result.secondaryDamage = damage2;
@@ -125,7 +151,8 @@ export function parseListing(text: string): ParsedListing {
   else if (highlights) result.highlights = highlights;
   const type = first("type");
   if (type) result.vehicleType = /motorcycle/i.test(type) ? "MOTORCYCLE" : "LIGHT";
-  const province = readProvince(first("location") ?? "");
+  const place = first("location") ?? loose.find((line) => /^[A-Z]{2} - (?!permit)[a-z .'-]+$/i.test(line) && readBrand(line) === "UNKNOWN");
+  const province = readProvince(place ?? "") ?? link?.province;
   if (province) result.yardProvince = province;
 
   const unlabelled = loose.filter((line) => {
@@ -133,7 +160,8 @@ export function parseListing(text: string): ParsedListing {
     return frameFailed || frameRust || issues.length > 0;
   });
   const noKeys = /^no\b/i.test(first("keys") ?? "") ? ["NO KEYS"] : [];
-  const notes = [...(values.get("notes") ?? []), ...unlabelled, ...noKeys];
+  const notActual = /not actual/i.test(first("odometer") ?? "") ? ["ODOMETER NOT ACTUAL"] : [];
+  const notes = [...(values.get("notes") ?? []), ...unlabelled, ...noKeys, ...notActual];
   if (notes.length > 0) result.notes = notes.join("\n");
   return result;
 }
@@ -206,6 +234,35 @@ const issueRules: { issue: NoteIssue; found: (clause: string) => boolean }[] = [
   },
 ];
 
+const parts: [pattern: RegExp, code: RepairCode][] = [
+  [/bumper/, "BUMPER"],
+  [/grill/, "GRILLE"],
+  [/head ?(light|lamp)/, "HEADLIGHT"],
+  [/tail ?(light|lamp)/, "TAILLIGHT"],
+  [/\bhood\b/, "HOOD"],
+  [/fender/, "FENDER"],
+  [/quarter|(box|bed) ?side/, "QUARTER"],
+  [/tail ?gate|lift ?gate|trunk|deck ?lid/, "TAILGATE"],
+  [/\bdoors?\b/, "DOOR"],
+  [/\broof\b/, "ROOF"],
+  [/mirror/, "MIRROR"],
+  [/windshield|\bglass\b|\bwindows?\b/, "GLASS"],
+  [/\b(wheels?|rims?|tires?)\b/, "WHEEL"],
+  [/radiator|condenser/, "COOLING"],
+];
+const harmed = /dent|scratch|scrape|chip|crack|broken|smashed|shatter|missing|damage|dmg|replacement|bent|torn|flat\b/;
+const severe = /severe|major|replacement|missing|broken|smashed|shatter|crack|bent|torn/;
+
+/** Reads condition report lines such as "Right Front Fender-Severe Damage (Replacement Required)". */
+function partIssue(clause: string): NoteIssue | undefined {
+  const code = parts.find(([pattern]) => pattern.test(clause))?.[1];
+  if (!code || !harmed.test(clause) || /\b(no|not|without|free of)\b/.test(clause)) return undefined;
+  const { name } = repairCosts.value[code];
+  return severe.test(clause) || !/dent|scratch|scrape|chip|paint/.test(clause)
+    ? { id: `part-${code}`, label: `${name} damage reported`, repairCode: code }
+    : { id: `dent-${code}`, label: `${name}: dent or scratch reported`, repairCode: "DENT" };
+}
+
 /** Finds problems the seller reports. "No frame damage" is never treated as proof that the frame is sound. */
 export function readNotes(notes: string): { frameFailed: boolean; frameRust: boolean; issues: NoteIssue[] } {
   const clauses = notes.toLowerCase().split(/[.;,!\n]+/).map((clause) => clause.trim().replace(/\s+/g, " "));
@@ -215,6 +272,9 @@ export function readNotes(notes: string): { frameFailed: boolean; frameRust: boo
   return {
     frameFailed: frames.some((clause) => new RegExp(`\\b(${broken})\\b`).test(clause)),
     frameRust: frames.some((clause) => /\b(rust\w*|corro\w*)\b/.test(clause)),
-    issues: issueRules.filter(({ found }) => clauses.some(found)).map(({ issue }) => issue),
+    issues: [
+      ...issueRules.filter(({ found }) => clauses.some(found)).map(({ issue }) => issue),
+      ...new Map(clauses.map(partIssue).filter((issue) => issue !== undefined).map((issue) => [issue.id, issue])).values(),
+    ],
   };
 }

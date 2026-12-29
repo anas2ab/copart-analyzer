@@ -3,15 +3,17 @@ import {
   brokerFlat,
   brokerPercent,
   type ConfigValue,
-  damageCosts,
+  damageRepairs,
   outsideOntarioTaxPercent,
   registrationCost,
+  type RepairCode,
   repairCosts,
   safetyCost,
   startingContingency,
   storageCost,
   structuralInspectionCost,
   towingCosts,
+  wearRepairs,
 } from "./config";
 import { type ParsedListing, readNotes } from "./listing";
 
@@ -124,29 +126,42 @@ export function applyListing(form: Form, parsed: ParsedListing): Form {
   return syncNotes({ ...emptyForm, budget, bidMode, licensedDealer, brokerFlat, brokerPercent, contingency, ...parsed });
 }
 
-export type Repair = { label: string } & Record<Level, number | null>;
+export type Repair = { name: string; reason: string; certainty: "likely" | "possible" } & Record<Level, number | null>;
 
-/** Repairs the listing points to, in dollars. A damage type without an estimate has blank costs, never zero. */
+/**
+ * Repairs the listing points to, in dollars. A likely repair counts at every level. A possible one counts only in the
+ * high total, at its usual price. Damage that is unknown or not listed has blank costs, never zero.
+ */
 export function listedRepairs(form: Form): Repair[] {
-  const damage = [form.primaryDamage, form.secondaryDamage]
-    .map((text) => text.trim())
-    .filter(Boolean)
-    .map((text) => ({ text, cost: damageCosts.value.find(({ match }) => match.test(text)) }))
-    .filter(({ text, cost }, index, all) => all.findIndex((other) => (cost ? other.cost === cost : other.text === text)) === index);
-  if (damage.length === 0) return [];
-  const faults = reported(form).issues.map(({ label, repairCode }) => ({ label, ...repairCosts.value[repairCode] }));
-  return [
-    ...damage.map(({ text, cost }) => ({
-      label: `Damage listed: ${text}`,
-      low: cost?.low ?? null,
-      likely: cost?.likely ?? null,
-      high: cost?.high ?? null,
-    })),
-    ...faults,
-    ...(/run\s*(and|&)\s*drive/i.test(form.highlights)
-      ? []
-      : [{ label: 'Not listed as "Run and Drive"', ...repairCosts.value.NOT_DRIVEN }]),
-  ];
+  const damage = [form.primaryDamage, form.secondaryDamage].map((text) => text.trim()).filter(Boolean);
+  const { issues } = reported(form);
+  const found = new Map<string, Repair>();
+  const likely = (code: RepairCode, reason: string, key: string = code) =>
+    found.set(key, { ...repairCosts.value[code], reason, certainty: "likely" });
+  const possible = (code: RepairCode, reason: string) => {
+    const { name, likely: high } = repairCosts.value[code];
+    if (!found.has(code)) found.set(code, { name, reason, certainty: "possible", low: 0, likely: 0, high });
+  };
+  const unknown = (reason: string) =>
+    found.set(reason, { name: "Unknown damage", reason, certainty: "likely", low: null, likely: null, high: null });
+
+  const types = damage.map((text) => ({ reason: `Damage listed: ${text}`, type: damageRepairs.value.find(({ match }) => match.test(text)) }));
+  if (types.length === 0) unknown("The listing text names no damage");
+  for (const { type, reason } of types) {
+    if (!type) unknown(reason);
+    for (const code of type?.likely ?? []) if (!found.has(code)) likely(code, reason);
+  }
+  // A named part says more than the damage type, so it replaces that entry.
+  if (issues.some((issue) => issue.repairCode === "DENT")) found.delete("DENT");
+  for (const { id, label, repairCode } of issues) likely(repairCode, label, repairCode === "DENT" ? id : repairCode);
+
+  for (const { type, reason } of types) for (const code of type?.possible ?? []) possible(code, reason);
+  const km = Number(form.odometerKm.replace(/[,\s]/g, ""));
+  for (const code of wearRepairs.value.find(({ fromKm }) => km >= fromKm)?.possible ?? []) {
+    possible(code, `Wear at ${km.toLocaleString("en-CA")} km`);
+  }
+  if (!/run\s*(and|&)\s*drive/i.test(form.highlights)) possible("NOT_DRIVEN", 'Not listed as "Run and Drive"');
+  return [...found.values()];
 }
 export const enteredRepairs = (form: Form) => [form.repairLow, form.repairLikely, form.repairHigh].some((text) => text.trim());
 
@@ -186,7 +201,6 @@ export function toInputs(form: Form): Inputs {
   const listed = listedRepairs(form);
   const repairs = (level: Level, field: NumberField) => {
     if (own) return cents(field);
-    if (listed.length === 0) return null;
     return listed.reduce<number | null>(
       (total, { [level]: cost }) => (total === null || cost === null ? null : total + cost * 100),
       0,
@@ -217,7 +231,7 @@ export function toInputs(form: Form): Inputs {
       likely: repairs("likely", "repairLikely"),
       high: repairs("high", "repairHigh"),
     },
-    repairsStatus: own ? "entered" : damageCosts.status,
+    repairsStatus: own ? "entered" : repairCosts.status,
     towCents: cents("tow"),
     safetyCents: cents("safety"),
     structuralInspectionCents: cents("structuralInspection"),

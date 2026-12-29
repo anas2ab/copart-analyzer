@@ -151,9 +151,13 @@ ON - TORONTO
 Current bid
 $500.00 CAD`;
 
+  const reasons = (form: Form) => [
+    ...new Set(listedRepairs(form).filter((repair) => repair.certainty === "likely").map((repair) => repair.reason)),
+  ];
+
   it("needs only the listing and a budget to give a conditional maximum", () => {
     const form = pasted(page);
-    expect(listedRepairs(form).map((repair) => repair.label)).toEqual([
+    expect(reasons(form)).toEqual([
       "Damage listed: REAR END",
       "Damage listed: MINOR DENT/SCRATCHES",
       "No key",
@@ -172,7 +176,7 @@ $500.00 CAD`;
   });
 
   it("adds a risk when the vehicle is not listed as Run and Drive", () => {
-    expect(listedRepairs(pasted(page.replace("Run and Drive", "Engine Start Program"))).at(-1)?.label).toMatch(/Not listed as/);
+    expect(listedRepairs(pasted(page.replace("Run and Drive", "Engine Start Program"))).at(-1)?.reason).toMatch(/Not listed as/);
   });
 
   it.each(["UNKNOWN", "BIOHAZARD/CHEMICAL", "MISSING/ALTERED VIN"])("does not guess a cost for %s damage", (damage) => {
@@ -190,6 +194,74 @@ $500.00 CAD`;
     const quebec = toInputs(pasted(page.replace("ON - TORONTO", "QC - MONTREAL")));
     expect(quebec).toMatchObject({ outsideOntarioTaxPercent: 13, towCents: 90000, structuralInspectionCents: null });
     expect(toInputs(pasted(page.replace("PERMIT NO BRAND", "SALVAGE"))).structuralInspectionCents).toBe(50000);
+  });
+});
+
+// Basic details come from search result snippets for lot 76851456. The fender and bumper lines are samples of condition
+// report wording, not known to belong to this lot. The layout is a guess, not a copy of the page.
+describe("RAM 1500, lot 76851456", () => {
+  const link = "https://www.copart.ca/lot/76851456/clean-title-2019-ram-1500-classic-express-on-toronto";
+  const ram = (listing: string): Form => applyListing({ ...emptyForm, budget: "15000" }, parseListing(listing));
+  const form = ram(`${link}
+Clean title
+2019 RAM 1500 CLASSIC EXPRESS
+Odometer 180398 (ACTUAL)
+Clean Title ( NU - ON )
+Minor Dent/Scratches Damage
+Keys available
+Run and Drive
+Right Front Fender-Severe Damage (Replacement Required)
+Rear Metal Bumper Painted-Dent(S) W/ Paint Dmg (> 12 Inches)
+Current bid
+$200.00 CAD`);
+
+  it("reads every detail", () => {
+    expect(form).toMatchObject({
+      year: "2019",
+      make: "RAM",
+      model: "1500 CLASSIC EXPRESS",
+      odometerKm: "180398",
+      brand: "NONE",
+      ownershipText: "Clean Title ( NU - ON )",
+      primaryDamage: "Minor Dent/Scratches",
+      highlights: "Run and Drive",
+      yardProvince: "ON",
+      currentBid: "200",
+      frame: "UNKNOWN",
+    });
+  });
+
+  it("names each repair, and the totals add up", () => {
+    const list = listedRepairs(form);
+    expect(list.map(({ name, certainty }) => `${name}, ${certainty}`)).toEqual([
+      "Paint for scratched panels, likely",
+      "Fender, likely",
+      "Dent repair, likely",
+      "Bumper, possible",
+      "Brakes, possible",
+      "Set of tires, possible",
+      "Suspension or steering parts, possible",
+    ]);
+    const { low, likely, high } = toInputs(form).repairsCents;
+    expect([low, likely, high]).toEqual([60000, 160000, 690000]);
+    const page = text({ ...form, costBid: "1000" });
+    expect(page).toContain("Total repair cost, likely $1,600.00");
+    expect(page).toContain("$600 to $6,900");
+    expect(page).toContain("all-in cost at a $1,000 bid");
+    expect(page).toContain("Total, with likely repairs");
+  });
+
+  it("takes the vehicle from the link alone, and never prices the unknown damage", () => {
+    const linked = ram(link);
+    expect(linked).toMatchObject({ year: "2019", make: "RAM", brand: "NONE", yardProvince: "ON", primaryDamage: "", odometerKm: "" });
+    expect(toInputs(linked).repairsCents.high).toBeNull();
+    expect(text(linked)).toContain("Repairs so far, with costs missing");
+    expect(text(linked)).not.toContain("up to $");
+  });
+
+  it("warns that a clean title is unverified and an odometer is not actual", () => {
+    expect(warnings(form).join()).toMatch(/"clean title"/);
+    expect(warnings(ram("2019 RAM 1500\nOdometer 180398 (NOT ACTUAL)")).join()).toMatch(/odometer is not actual/);
   });
 });
 

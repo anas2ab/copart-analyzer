@@ -12,6 +12,7 @@ body {
 }
 h1,
 h2,
+h3,
 p,
 ul,
 ol,
@@ -23,7 +24,8 @@ h1 {
   line-height: 1.25;
   text-wrap: balance;
 }
-h2 {
+h2,
+h3 {
   font-size: var(--text-group);
   font-weight: 700;
   line-height: 1.3;
@@ -333,7 +335,7 @@ summary {
 .details section > .group {
   margin-top: calc(-1 * var(--space-3));
 }
-.details section > h2 + .total,
+.details section > :is(h2, .field) + .total,
 .details section > :not(.group, .winning) + .group {
   margin-top: 0;
 }
@@ -380,6 +382,14 @@ summary > span {
 .sources {
   padding: 0;
   list-style: none;
+}
+.lines b,
+.winning b {
+  text-align: right;
+  white-space: nowrap;
+}
+h3 {
+  font-size: var(--text-body);
 }
 .lines li:first-child {
   padding-top: 0;

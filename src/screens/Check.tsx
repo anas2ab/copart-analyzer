@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { allIn, assess, type Assessment, type Brand, type CostLine, costLines, type FrameStatus, type Inputs, missingItems, type Need, type Priced } from "../calc";
+import { allIn, assess, type Assessment, type Brand, type CostLine, costLines, type FrameStatus, type Inputs, type Level, missingItems, type Need, type Priced } from "../calc";
 import * as config from "../config";
-import { enteredRepairs, type Form, hasHappened, listedRepairs, LISTING_NOTES, syncNotes, toInputs, vehicleName } from "../form";
+import { enteredRepairs, type Form, hasHappened, listedRepairs, LISTING_NOTES, type Repair, syncNotes, toInputs, vehicleName } from "../form";
 import { parseListing, provinceNames } from "../listing";
 import { findRecalls, type RecallResult } from "../recalls";
 import { assumptions, costedBid, disclaimer, ifFrameSoundText, money, statusNames, summaryText, verdictNames, wholeDollars } from "../summary";
@@ -24,6 +24,13 @@ const wanted = [
 function reading(text: string): { error: boolean; message: string } {
   if (!text.trim()) return { error: false, message: "On the listing page, select everything, copy it and paste it here." };
   if (/^https?:\/\/\S+$/.test(text.trim())) {
+    if (parseListing(text).make) {
+      return {
+        error: false,
+        message:
+          "The link only gives the vehicle, title and province. Copart blocks this tool from opening links. For the damage, odometer and bid, copy the text of the page, or use the bookmark button.",
+      };
+    }
     return { error: true, message: "Copart blocks this tool from opening links. Copy the text of the page instead, or use the bookmark button." };
   }
   const parsed = parseListing(text);
@@ -101,16 +108,22 @@ export function Check(props: FormProps & { go: Go; text: string; readListing: (t
       </div>
 
       <div className="details">
-        {!started && <BookmarkButton />}
-        {started &&
-          (bid === null ? (
+        {(!started || !form.primaryDamage) && <BookmarkButton />}
+        {started && (
+          <>
             <section>
-              <h2>All-in cost</h2>
-              <p>Enter a budget or a bid to see every cost.</p>
+              <h2>{bid === null ? "All-in cost" : `Estimated all-in cost at a ${wholeDollars(bid)} bid`}</h2>
+              <NumberInput
+                field="costBid"
+                form={form}
+                set={set}
+                hint="Try any bid. Leave blank to use the maximum bid, or the current bid if there is no maximum."
+              />
+              {bid === null ? <p>Enter a budget or a bid to see every cost.</p> : <Costs inputs={inputs} bid={bid} go={go} />}
             </section>
-          ) : (
-            <Costs form={form} inputs={inputs} bid={bid} go={go} />
-          ))}
+            <Repairs form={form} inputs={inputs} go={go} />
+          </>
+        )}
         {started && cautions.length > 0 && (
           <section>
             <h2>Warnings</h2>
@@ -166,7 +179,7 @@ export function Check(props: FormProps & { go: Go; text: string; readListing: (t
 function BookmarkButton() {
   const [copied, setCopied] = useState<boolean | null>(null);
   const code = () =>
-    `javascript:void open(${JSON.stringify(`${window.location.origin}${window.location.pathname}#listing=`)}+encodeURIComponent(document.body.innerText),"bid-checker")`;
+    `javascript:void open(${JSON.stringify(`${window.location.origin}${window.location.pathname}#listing=`)}+encodeURIComponent(location.href+"\\n"+document.body.innerText),"bid-checker")`;
   return (
     <section>
       <h2>Skip the copying next time</h2>
@@ -265,7 +278,7 @@ function LowerRepairs({ result, lead }: { result: Priced; lead: string }) {
   );
 }
 
-function Costs({ form, inputs, bid, go }: { form: Form; inputs: Inputs; bid: number; go: Go }) {
+function Costs({ inputs, bid, go }: { inputs: Inputs; bid: number; go: Go }) {
   const lines = costLines(bid, inputs, "high");
   const incomplete = lines.some((line) => line.cents === null);
   const inGroup = (group: CostLine["group"]) => lines.filter((line) => line.group === group);
@@ -287,16 +300,20 @@ function Costs({ form, inputs, bid, go }: { form: Form; inputs: Inputs; bid: num
       ))}
     </ul>
   );
-  const listed = enteredRepairs(form) ? [] : listedRepairs(form);
-  const { low, likely } = inputs.repairsCents;
 
   return (
-    <section>
-      <h2>Estimated all-in cost at a {wholeDollars(bid)} bid</h2>
+    <>
       <p className="total">
         <span>{incomplete ? "Total so far, with costs missing" : "Total, with high repairs"}</span>
         <b>{money(allIn(bid, inputs, "high"))}</b>
       </p>
+      {!incomplete &&
+        (["likely", "low"] as const).map((level) => (
+          <p key={level} className="winning">
+            <span>Total, with {level} repairs</span>
+            <b>{money(allIn(bid, inputs, level))}</b>
+          </p>
+        ))}
       <p className="winning">
         <span>
           Winning bid<small>The bid being costed</small>
@@ -309,25 +326,12 @@ function Costs({ form, inputs, bid, go }: { form: Form; inputs: Inputs; bid: num
           {inputs.licensedDealer ? "Change storage" : "Change broker fee or storage"}
         </button>
       </Group>
-      <Group title="Repairs, tax included" detail="High figure used" amount={amount("repairs")}>
-        <ul className="lines">
-          {listed.length === 0 ? (
-            <Line label="Repairs" status={statusNames[inputs.repairsStatus]} cents={inputs.repairsCents.high} />
-          ) : (
-            listed.map(({ label, high }) => (
-              <Line key={label} label={label} status={statusNames[inputs.repairsStatus]} cents={high === null ? null : high * 100} />
-            ))
-          )}
-        </ul>
-        {low !== null && likely !== null && (
-          <p>
-            All repairs together: low {money(low)}, likely {money(likely)}.
-          </p>
-        )}
-        <button type="button" onClick={() => go("repairLow")}>
-          Change repairs
-        </button>
-      </Group>
+      <p className="winning">
+        <span>
+          Repairs, tax included<small>High figure used. {statusNames[inputs.repairsStatus]}</small>
+        </span>
+        <b>{amount("repairs")}</b>
+      </p>
       <Group title="Tax" detail={statusNames[inGroup("tax")[0]!.status]} amount={amount("tax")}>
         {list("tax")}
       </Group>
@@ -337,6 +341,71 @@ function Costs({ form, inputs, bid, go }: { form: Form; inputs: Inputs; bid: num
           Change these costs
         </button>
       </Group>
+    </>
+  );
+}
+
+/** Every repair the listing points to, and what they come to. */
+function Repairs({ form, inputs, go }: { form: Form; inputs: Inputs; go: Go }) {
+  const own = enteredRepairs(form);
+  const listed = own ? [] : listedRepairs(form);
+  const missing = Object.values(inputs.repairsCents).includes(null);
+  const total = (level: Level) =>
+    inputs.repairsCents[level] ?? listed.reduce((sum, { [level]: dollars }) => sum + (dollars ?? 0) * 100, 0);
+  const row = ({ name, reason, certainty, low, likely, high }: Repair) => (
+    <li key={name + reason}>
+      <span>
+        {name}
+        <small>{reason}</small>
+      </span>
+      {low === null || likely === null || high === null ? (
+        <b>Missing</b>
+      ) : certainty === "possible" ? (
+        <b>{wholeDollars(high)}</b>
+      ) : (
+        <b>
+          {wholeDollars(likely)}
+          <small>
+            {wholeDollars(low)} to {wholeDollars(high)}
+          </small>
+        </b>
+      )}
+    </li>
+  );
+  const group = (certainty: Repair["certainty"]) => listed.filter((repair) => repair.certainty === certainty);
+
+  return (
+    <section>
+      <h2>Repairs it may need</h2>
+      <p className="total">
+        <span>{missing ? "Repairs so far, with costs missing" : "Total repair cost, likely"}</span>
+        <b>{money(total("likely"))}</b>
+      </p>
+      <p className="winning">
+        <span>
+          Low to high<small>{statusNames[inputs.repairsStatus]}. Tax included.</small>
+        </span>
+        <b>
+          {wholeDollars(total("low") / 100)} to {wholeDollars(total("high") / 100)}
+        </b>
+      </p>
+      {own && <p>These are your own figures, so the guesses from the listing are not used.</p>}
+      {group("likely").length > 0 && (
+        <>
+          <h3>Likely</h3>
+          <ul className="lines">{group("likely").map(row)}</ul>
+        </>
+      )}
+      {group("possible").length > 0 && (
+        <>
+          <h3>Possible</h3>
+          <p>Nothing in the listing confirms these. They count only in the high total, at their usual price.</p>
+          <ul className="lines">{group("possible").map(row)}</ul>
+        </>
+      )}
+      <button type="button" onClick={() => go("repairLow")}>
+        {own ? "Change repair costs" : "Enter your own repair costs"}
+      </button>
     </section>
   );
 }
@@ -358,12 +427,6 @@ function Numbers({ form, set, inputs }: FormProps & { inputs: Inputs }) {
   const comparables = inputs.comparablesCents.length;
   return (
     <>
-      <NumberInput
-        field="costBid"
-        form={form}
-        set={set}
-        hint="Leave blank to use the maximum bid, or the current bid if there is no maximum."
-      />
       <Group title="Frame" detail={frameOptions.find(([frame]) => frame === form.frame)![1]}>
         <Frame form={form} set={set} />
       </Group>
@@ -650,8 +713,9 @@ const sourceNames: Record<keyof typeof config, string> = {
   towingHint: "Towing price example",
   paymentDeadlineDays: "Payment deadline",
   startingContingency: "Starting contingency",
-  damageCosts: "Repair costs by listed damage",
-  repairCosts: "Repair costs for reported faults",
+  repairCosts: "Cost of each repair",
+  damageRepairs: "Repairs each damage type points to",
+  wearRepairs: "Wear parts by odometer reading",
   towingCosts: "Towing by province",
   safetyCost: "Safety inspection",
   structuralInspectionCost: "Structural inspection",

@@ -83,42 +83,77 @@ const placeholder = <T>(value: T): ConfigValue<T> => ({
 
 type Range = { low: number; likely: number; high: number };
 
-/** Dollars, tax included. Used when the listing's notes, keys or highlights point to a fault. */
+/** Dollars, tax included. Parts and work the listing can point to. */
 export const repairCosts = placeholder({
-  RUST_PATCH: { low: 300, likely: 700, high: 1500 },
-  BRAKES: { low: 300, likely: 700, high: 1500 },
-  ABS: { low: 200, likely: 700, high: 2000 },
-  ENGINE_LIGHT: { low: 150, likely: 600, high: 2500 },
-  AIRBAGS: { low: 1000, likely: 2500, high: 5000 },
-  SUSPENSION: { low: 300, likely: 900, high: 2000 },
-  ENGINE: { low: 2000, likely: 4500, high: 8000 },
-  TRANSMISSION: { low: 1500, likely: 3500, high: 6000 },
-  KEY: { low: 150, likely: 350, high: 800 },
-  NOT_DRIVEN: { low: 0, likely: 1500, high: 5000 },
-} satisfies Record<string, Range>);
+  BUMPER: { name: "Bumper", low: 300, likely: 900, high: 1500 },
+  GRILLE: { name: "Grille", low: 100, likely: 300, high: 500 },
+  HEADLIGHT: { name: "Headlight", low: 150, likely: 500, high: 1000 },
+  TAILLIGHT: { name: "Tail light", low: 100, likely: 250, high: 600 },
+  HOOD: { name: "Hood", low: 400, likely: 900, high: 1500 },
+  FENDER: { name: "Fender", low: 350, likely: 800, high: 1500 },
+  DOOR: { name: "Door", low: 400, likely: 1000, high: 2200 },
+  QUARTER: { name: "Rear quarter panel or box side", low: 800, likely: 1800, high: 3500 },
+  TAILGATE: { name: "Tailgate or trunk lid", low: 400, likely: 1000, high: 2000 },
+  ROOF: { name: "Roof", low: 1000, likely: 3000, high: 6000 },
+  MIRROR: { name: "Side mirror", low: 100, likely: 300, high: 800 },
+  GLASS: { name: "Windshield or window", low: 300, likely: 500, high: 1200 },
+  WHEEL: { name: "Wheel or tire", low: 150, likely: 400, high: 1000 },
+  DENT: { name: "Dent repair", low: 100, likely: 300, high: 800 },
+  PAINT: { name: "Paint for scratched panels", low: 150, likely: 500, high: 1200 },
+  HAIL: { name: "Hail dent repair", low: 500, likely: 2000, high: 5000 },
+  RUST_PATCH: { name: "Rust patch and paint", low: 300, likely: 700, high: 1500 },
+  COOLING: { name: "Radiator and cooling parts", low: 300, likely: 800, high: 1800 },
+  AIRBAGS: { name: "Airbags and sensors", low: 1000, likely: 2500, high: 5000 },
+  SUSPENSION: { name: "Suspension or steering parts", low: 300, likely: 900, high: 2000 },
+  UNDERBODY: { name: "Exhaust, oil pan or fuel tank", low: 300, likely: 900, high: 2000 },
+  BRAKES: { name: "Brakes", low: 300, likely: 700, high: 1500 },
+  TIRES: { name: "Set of tires", low: 500, likely: 900, high: 1600 },
+  ABS: { name: "ABS fault", low: 200, likely: 700, high: 2000 },
+  ENGINE_LIGHT: { name: "Check-engine fault", low: 150, likely: 600, high: 2500 },
+  MECHANICAL: { name: "Find and fix the mechanical fault", low: 500, likely: 2500, high: 6000 },
+  ENGINE: { name: "Engine repair or replacement", low: 2000, likely: 4500, high: 8000 },
+  TRANSMISSION: { name: "Transmission repair or replacement", low: 1500, likely: 3500, high: 6000 },
+  ELECTRICAL: { name: "Wiring and electrical parts", low: 300, likely: 1200, high: 3500 },
+  INTERIOR: { name: "Interior", low: 200, likely: 800, high: 3000 },
+  WATER: { name: "Drying out, wiring and electronics", low: 2000, likely: 5000, high: 10000 },
+  FIRE: { name: "Burnt wiring, parts and paint", low: 3000, likely: 6000, high: 12000 },
+  STRIPPED: { name: "Replacing the missing parts", low: 2000, likely: 5000, high: 10000 },
+  UNFINISHED: { name: "Finishing the earlier repair", low: 1000, likely: 3000, high: 7000 },
+  SERVICE: { name: "Service and small repairs", low: 0, likely: 500, high: 1500 },
+  KEY: { name: "New key", low: 150, likely: 350, high: 800 },
+  NOT_DRIVEN: { name: "Finding out why it does not drive", low: 500, likely: 5000, high: 8000 },
+} satisfies Record<string, Range & { name: string }>);
 export type RepairCode = keyof typeof repairCosts.value;
 
-/** Dollars, tax included, by the listing's damage text. The first match wins. No match means no estimate. */
-export const damageCosts = placeholder<({ match: RegExp } & Range)[]>([
-  { match: /water|flood/i, low: 3000, likely: 8000, high: 15000 },
-  { match: /burn|fire/i, low: 3000, likely: 8000, high: 15000 },
-  { match: /rollover/i, low: 5000, likely: 10000, high: 18000 },
-  { match: /all over/i, low: 3000, likely: 7000, high: 14000 },
-  { match: /stripped/i, low: 2000, likely: 5000, high: 10000 },
-  { match: /front/i, low: 1500, likely: 3500, high: 7000 },
-  { match: /rear/i, low: 700, likely: 2500, high: 6000 },
-  { match: /side/i, low: 800, likely: 2500, high: 6000 },
-  { match: /top|roof/i, low: 1000, likely: 3000, high: 7000 },
-  { match: /undercarriage/i, low: 800, likely: 2500, high: 6000 },
-  { match: /engine/i, low: 2000, likely: 4500, high: 8000 },
-  { match: /transmission/i, low: 1500, likely: 3500, high: 6000 },
-  { match: /mechanical/i, low: 500, likely: 2500, high: 6000 },
-  { match: /electrical/i, low: 300, likely: 1200, high: 3500 },
-  { match: /hail/i, low: 500, likely: 2000, high: 5000 },
-  { match: /vandalism/i, low: 500, likely: 1500, high: 4000 },
-  { match: /partial repair/i, low: 1000, likely: 3000, high: 7000 },
-  { match: /minor|dent|scratch/i, low: 200, likely: 800, high: 2000 },
-  { match: /normal wear/i, low: 0, likely: 500, high: 1500 },
+type Parts = { likely: RepairCode[]; possible: RepairCode[] };
+
+/** What each damage type usually means. The first match wins. No match means no estimate. */
+export const damageRepairs = placeholder<({ match: RegExp } & Parts)[]>([
+  { match: /water|flood/i, likely: ["WATER", "INTERIOR"], possible: ["ENGINE", "TRANSMISSION"] },
+  { match: /burn|fire/i, likely: ["FIRE"], possible: ["ENGINE", "INTERIOR", "GLASS"] },
+  { match: /rollover/i, likely: ["ROOF", "GLASS", "DOOR", "FENDER", "AIRBAGS"], possible: ["HOOD", "MIRROR", "SUSPENSION", "ENGINE"] },
+  { match: /all over/i, likely: ["BUMPER", "FENDER", "DOOR", "HOOD", "HEADLIGHT", "GLASS", "PAINT"], possible: ["QUARTER", "AIRBAGS", "SUSPENSION"] },
+  { match: /stripped/i, likely: ["STRIPPED"], possible: ["ELECTRICAL"] },
+  { match: /front/i, likely: ["BUMPER", "GRILLE", "HEADLIGHT", "HOOD"], possible: ["FENDER", "COOLING", "AIRBAGS", "SUSPENSION"] },
+  { match: /rear/i, likely: ["BUMPER", "TAILGATE", "TAILLIGHT"], possible: ["QUARTER", "UNDERBODY"] },
+  { match: /side/i, likely: ["DOOR", "PAINT"], possible: ["FENDER", "QUARTER", "MIRROR", "AIRBAGS", "SUSPENSION"] },
+  { match: /top|roof/i, likely: ["ROOF"], possible: ["GLASS", "INTERIOR"] },
+  { match: /undercarriage/i, likely: ["SUSPENSION", "UNDERBODY"], possible: ["TRANSMISSION", "WHEEL"] },
+  { match: /engine/i, likely: ["ENGINE"], possible: ["COOLING"] },
+  { match: /transmission/i, likely: ["TRANSMISSION"], possible: [] },
+  { match: /mechanical/i, likely: ["MECHANICAL"], possible: [] },
+  { match: /electrical/i, likely: ["ELECTRICAL"], possible: [] },
+  { match: /hail/i, likely: ["HAIL"], possible: ["GLASS"] },
+  { match: /vandalism/i, likely: ["PAINT", "GLASS"], possible: ["INTERIOR", "ELECTRICAL"] },
+  { match: /partial repair/i, likely: ["UNFINISHED"], possible: [] },
+  { match: /minor|dent|scratch/i, likely: ["DENT", "PAINT"], possible: ["BUMPER"] },
+  { match: /normal wear/i, likely: ["SERVICE"], possible: [] },
+]);
+
+/** Wear parts that may be due. The first row at or under the odometer reading applies. */
+export const wearRepairs = placeholder<{ fromKm: number; possible: RepairCode[] }[]>([
+  { fromKm: 150_000, possible: ["BRAKES", "TIRES", "SUSPENSION"] },
+  { fromKm: 80_000, possible: ["BRAKES", "TIRES"] },
 ]);
 
 const guess = <T>(value: T, source = "Guessed for this tool until you get quotes"): ConfigValue<T> => ({

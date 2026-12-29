@@ -43,14 +43,22 @@ Sentence case. Money uses tabular figures and lines up on the right. Text blocks
 
 ## Costs
 
-1. The total comes first, with the bid it is based on and which repair figure it uses.
+1. The total comes first, with the bid it is based on and which repair figure it uses. The totals with likely and low
+   repairs follow. The bid can be changed right above them.
 2. The winning bid follows as its own row.
-3. Every other cost sits in a group: auction and broker fees, repairs, invoice tax, towing and road costs.
+3. Repairs are one row here. Every other cost sits in a group: auction and broker fees, invoice tax, towing and road costs.
 4. One tap opens a group and shows all of its lines. Groups start closed.
 5. The rows always add up to the total.
 6. A blank cost says "Missing". It never shows as $0.00, and the total then says "Total so far".
 7. Every line shows its label under its name: "Estimate, second-hand source", "Estimate, unverified",
    "Estimate, placeholder" or "You entered this". These labels are never hidden or shortened.
+
+## Repairs
+
+1. The section starts with the total repair cost, then the low to high range and its estimate label.
+2. Every repair is visible without a tap, with the reason it is there. Likely repairs come before possible ones.
+3. A likely repair shows its usual price and its range. A possible one counts only in the high total, at its usual price.
+4. Damage that is unknown or not listed says "Missing", and the total then says "Repairs so far".
 
 ## Controls
 
